@@ -61,14 +61,16 @@ h1{font:400 clamp(32px,6vw,48px)/1.05 "Saira Stencil One",Impact,sans-serif;marg
 .miss li{background:var(--bg);border-left:5px solid var(--bad);border-radius:6px;padding:10px 12px;font-size:15px}
 .miss li b{display:block;font-size:16px}
 .miss .a{color:var(--ok);font-weight:700}
+.tbl{border-collapse:collapse;margin:6px 16px 4px;font-size:15px}.tbl th,.tbl td{border:1.5px solid var(--line);padding:5px 12px;text-align:right}.tbl th:first-child,.tbl td:first-child{text-align:left}.tbl th{background:var(--bg)}
+.miss .tbl{margin:6px 0}
 .tip{font-size:14px;color:var(--mute);margin-top:14px}
 [hidden]{display:none!important}
 </style>
 </head>
 <body>
 <div class="wrap">
-<h1>SCM Final Review</h1>
-<p class="sub">Chapters 7–9: suppliers, operations, logistics. Pick an answer and you find out right away if you got it and why.</p>
+<h1>SCM Final Review · Round 2</h1>
+<p class="sub">Chapters 7–9: suppliers, operations, logistics. New questions this round: true/false like the real test, end-of-chapter quiz and homework topics, and math problems with new numbers every time.</p>
 
 <div class="road" aria-hidden="true">
   <svg class="depot" viewBox="0 0 40 36"><path d="M2 14 20 2l18 12v22H2z" fill="#fffdf8"/><rect x="12" y="20" width="16" height="16" fill="#1a1d1f"/><path d="M2 14 20 2l18 12" stroke="#d4441f" stroke-width="3" fill="none"/></svg>
@@ -99,7 +101,7 @@ h1{font:400 clamp(32px,6vw,48px)/1.05 "Saira Stencil One",Impact,sans-serif;marg
   <div class="hud"><span>Question <b id="qn">1</b> / <span id="qt">20</span></span><span>Score <b id="sc">0</b></span><span>Streak <b id="st">0</b></span></div>
   <div class="label">
     <div class="lhead"><span id="tag">CH 7</span><span id="topic"></span></div>
-    <p class="q" id="qtext"></p>
+    <p class="q" id="qtext"></p><div id="qd"></div>
     <div class="opts" id="opts"></div>
   </div>
   <div id="fb" class="fb" hidden></div>
@@ -117,125 +119,172 @@ h1{font:400 clamp(32px,6vw,48px)/1.05 "Saira Stencil One",Impact,sans-serif;marg
 
 <script>
 {
-// Each entry: c = chapter, t = topic, q = question, o = options (FIRST one is correct; shuffled at runtime), e = why
+// Multiple choice: o = options, FIRST one is correct (shuffled at runtime). True/false: tf = true|false.
 const Q=[
 // ---------- CHAPTER 7 ----------
-{c:7,t:"SRM",q:"What is Supplier Relationship Management (SRM)?",o:["Planning and managing all interactions with third-party suppliers to maximize the value of those interactions","Picking whichever supplier has the lowest price each year","Managing how finished goods get delivered to customers","Inspecting every incoming shipment for defects"],e:"SRM is about planning and managing ALL your interactions with 3rd-party suppliers so they create as much value as possible."},
-{c:7,t:"SRM",q:"SRM is usually applied to which suppliers?",o:["Ones that supply high volumes or crucial products, or need intensive technical interaction","Every supplier, even ones you buy paper clips from once","Only overseas suppliers","Only suppliers that are about to be dropped"],e:"You don't do full SRM with everyone. It's for high-volume, crucial, or technically intense suppliers, where the relationship really matters."},
-{c:7,t:"SRM",q:"SRM moves a company from ______ to ______.",o:["Price competition → partnership built on mutual value","Partnership → price competition","Outsourcing → making everything in-house","Many suppliers → no suppliers"],e:"Traditional management = make suppliers fight on price. SRM = partnership where both sides win."},
-{c:7,t:"10 keys",q:"Which is NOT one of the 10 keys to successful supplier partnerships?",o:["Squeezing suppliers for a lower price every year","Building trust","Top management commitment","Information sharing"],e:"The 10 keys: trust, shared vision/objectives, personal relationships, mutual benefits/needs, top management commitment, managing change, information sharing, understanding capabilities, continuous improvement, measuring performance. Squeezing is the trap you avoid."},
-{c:7,t:"10 keys",q:"Which of these IS one of the 10 keys to successful partnerships?",o:["Continuous improvement","Lowest bid wins","Keeping cost data secret from the supplier","Switching suppliers often to keep them nervous"],e:"Continuous improvement is a key. The others all hurt the relationship."},
-{c:7,t:"10 keys",q:"A buyer and supplier agree on common goals for the next five years. Which partnership key is this?",o:["Shared vision and objectives","Recognition","Early supplier involvement","Total cost of ownership"],e:"Agreeing on the same goals = shared vision/objectives, one of the 10 keys."},
-{c:7,t:"10 keys",q:"Tracking a supplier's on-time delivery and defect rate every quarter fits which partnership key?",o:["Measuring performance","Managing change","Personal relationships","Building trust"],e:"Scorecards and metrics = measuring performance."},
-{c:7,t:"Evaluation",q:"How does the weighted-criteria supplier evaluation work?",o:["Give each dimension (quality, delivery, etc.) a weight, score the supplier on each, and add up the weighted scores","Pick the supplier with the lowest unit price","Let the CEO choose a favorite","Count how many years the supplier has been in business"],e:"It's a 7-step process: assign weights to dimensions, score each one, add up the weighted scores, then classify the supplier."},
-{c:7,t:"Evaluation",q:"After weighted scoring, suppliers are classified into groups such as…",o:["Certified, preferred, acceptable, unacceptable","Push, pull, hybrid","Public, contract, private","Common, contract, exempt"],e:"The summed scores sort suppliers into tiers like certified, preferred, acceptable, and unacceptable. (Public/contract/private are warehouses; common/contract/exempt are carriers.)"},
-{c:7,t:"Evaluation",q:"Quality is weighted 0.5 and delivery 0.5. Supplier A scores quality 80 and delivery 60. What is A's weighted score?",o:["70","140","80","60"],e:"0.5×80 + 0.5×60 = 40 + 30 = 70. Weighted score = sum of (weight × score)."},
-{c:7,t:"TCO",q:"Total Cost of Ownership (TCO) includes…",o:["All costs: buying it, using it, and maintaining it","Only the purchase price","Only shipping costs","Only the cost of returns"],e:"TCO is the full cost (acquisition + use + maintenance), not just the price tag. A cheap part that breaks a lot can have a high TCO."},
-{c:7,t:"TCO",q:"Part X costs $10 but needs $8 of upkeep. Part Y costs $14 with $1 of upkeep. Which has the lower TCO?",o:["Part Y ($15 vs $18)","Part X, because the price is lower","They are the same","You can't compare them"],e:"TCO X = 10 + 8 = $18. TCO Y = 14 + 1 = $15. The lower price isn't the lower total cost."},
-{c:7,t:"Squeezing",q:"What is the 'squeezing' trap?",o:["Pressuring suppliers for lower prices every year, which damages the relationship","Packing too much inventory into a warehouse","Using too few trucks","Cutting the number of quality inspectors"],e:"Squeezing = demanding lower spend year after year. It saves a little short term but wrecks trust and the partnership."},
-{c:7,t:"Certification",q:"What is the main payoff of internally certifying a supplier?",o:["You can skip incoming inspection because the supplier is already vetted","The supplier gets an ISO certificate","The supplier has to cut prices 10%","The supplier is allowed to ship hazardous materials"],e:"Internal certification = you vetted the supplier thoroughly, so their stuff can skip incoming inspection."},
-{c:7,t:"Certification",q:"ISO 9000 and ISO 14000 are examples of…",o:["External certification","Internal certification","Supplier recognition","Early supplier involvement"],e:"ISO certifications are given by an outside body, so they're external certification."},
-{c:7,t:"Certification",q:"ISO 14000 focuses on…",o:["Environmental management","Quality management","Transportation safety","Financial reporting"],e:"ISO 9000 = quality management. ISO 14000 = environmental management."},
-{c:7,t:"Certification",q:"Which is a benefit of external certification like ISO 9000?",o:["Bigger market potential and better efficiency","No more taxes","Guaranteed lowest prices","No need for any suppliers"],e:"From the notes: external certification increases market potential and improves efficiency."},
-{c:7,t:"Development",q:"Giving a supplier technical or financial help to improve their capabilities is called…",o:["Supplier development","Supplier certification","Squeezing","Cross-docking"],e:"Supplier development = helping suppliers get better (training, tech help, money)."},
-{c:7,t:"Development",q:"A car maker sends its engineers to teach a supplier's staff lean methods. This is…",o:["Supplier development","Supplier recognition","External certification","Reverse logistics"],e:"Training a supplier's people to build their capability is supplier development."},
-{c:7,t:"ESI",q:"Early Supplier Involvement (ESI) means…",o:["Using supplier knowledge during product design to cut costs and raise quality","Paying suppliers early","Signing up suppliers before the company exists","Asking suppliers to deliver early"],e:"ESI brings suppliers into the DESIGN phase so their expertise lowers cost and improves quality from the start."},
-{c:7,t:"ESI",q:"A phone company invites its chip supplier to design meetings for next year's model. This is…",o:["Early supplier involvement","Supplier recognition","Total cost of ownership","Break-bulk"],e:"Supplier in on product design = ESI."},
-{c:7,t:"Recognition",q:"Giving a 'Supplier of the Year' award is an example of…",o:["Supplier recognition","Supplier certification","Squeezing","Value-of-service pricing"],e:"Recognition = celebrating good suppliers so they stay motivated and the relationship stays strong."},
+{c:7,t:"SRM",q:"A company buys expensive SRM software but keeps every internal process exactly the same. This will probably struggle because the software…",o:["Only works when the matching business process changes are made too","Only works for overseas suppliers","Replaces the need for suppliers entirely","Is only for tracking customer orders"],e:"An SRM system can only be implemented in line with the business process changes that go with it. Software by itself won't fix anything."},
+{c:7,t:"SRM",tf:true,q:"An SRM system can only be implemented successfully alongside the business process changes that go with it.",e:"True. The tool needs matching process changes inside the company to actually work."},
+{c:7,t:"Trust",tf:false,q:"When partners trust each other, they are LESS likely to work together on compromise solutions.",e:"False. Trust makes partners MORE likely to cooperate and find compromises."},
+{c:7,t:"Upstream",tf:false,q:"Supplier relationship management focuses on the front (downstream) part of the supply chain.",e:"False. Suppliers are at the back end (upstream). Customers and demand are the front end (downstream)."},
+{c:7,t:"Upstream",q:"In supply chain terms, where do suppliers sit?",o:["Upstream, at the back end of the chain","Downstream, at the front end of the chain","At the very end, next to the customer","Outside the supply chain completely"],e:"Suppliers = upstream/back end. Customers = downstream/front end."},
+{c:7,t:"ISO",tf:false,q:"ISO 9000 is a series of environmental standards.",e:"False. ISO 9000 = quality management. ISO 14000 = environmental."},
+{c:7,t:"ISO",tf:true,q:"ISO 14000 deals with environmental management standards.",e:"True. ISO 14000 = environmental. ISO 9000 = quality."},
+{c:7,t:"ISO",q:"A supplier wants to prove it has a solid QUALITY management system to buyers worldwide. Which certification fits best?",o:["ISO 9000","ISO 14000","ICC certification","FOB certification"],e:"ISO 9000 is the quality management standard. ISO 14000 is environmental."},
+{c:7,t:"Monitoring",tf:true,q:"Actively monitoring a supplier's performance and giving them visibility and feedback is important.",e:"True. Tracking performance and talking about it openly keeps suppliers on target."},
+{c:7,t:"Keys",q:"Which of these is NOT a key to building a strategic supplier relationship?",o:["Lower prices","Trust","Shared vision and objectives","Top management commitment"],e:"Strategic relationships are about long-term mutual value, not squeezing out lower prices."},
+{c:7,t:"Keys",q:"Which list holds ONLY keys to a successful strategic partnership?",o:["Trust, commitment, communication, shared goals, mutual benefit","Trust, lowest bid, secrecy, short contracts, squeezing","Price cuts, audits, penalties, threats, switching","Advertising, layoffs, automation, rebates, discounts"],e:"From your homework: trust, commitment, communication, shared goals, and mutual benefit keep a long-term partnership working."},
+{c:7,t:"Keys",q:"A buyer tours a supplier's plant to learn exactly what it can and can't produce. Which partnership key is that?",o:["Understanding capabilities","Recognition","Managing change","Squeezing"],e:"Learning what your supplier is really able to do = understanding capabilities."},
+{c:7,t:"Keys",q:"The CEOs of both companies personally sponsor the partnership and show up to the reviews. Which key is that?",o:["Top management commitment","Information sharing","Early supplier involvement","Continuous improvement"],e:"Leaders backing the partnership = top management commitment."},
+{c:7,t:"Keys",q:"A buyer gives its supplier live access to its sales forecasts. Which key is that?",o:["Information sharing","Recognition","Measuring performance","Supplier certification"],e:"Opening up data to your partner = information sharing."},
+{c:7,t:"Strategic",tf:false,q:"Strategic partnership requirements are tactical in nature.",e:"False. Strategic = high-level and long-term. Tactical = short-term, day-to-day."},
+{c:7,t:"Strategic",q:"Compared with tactical decisions, strategic partnership decisions are…",o:["Long-term and high-level","Short-term and day-to-day","Made by one buyer for one order","Only about price"],e:"Strategic = long-term, big-picture. Tactical = short-term operations."},
+{c:7,t:"CI",q:"Making lots of small improvements over time that gradually get rid of waste is called…",o:["Continuous improvement","Cross-docking","Supplier certification","Value-of-service pricing"],e:"Small, incremental improvements that cut waste = continuous improvement."},
+{c:7,t:"TCO",tf:true,q:"Total cost of ownership includes all costs of acquiring, using, and maintaining a good or service.",e:"True. TCO = purchase price + all the costs of using and maintaining it."},
+{c:7,t:"TCO",tf:false,q:"Total cost of ownership is just the price printed on the supplier's invoice.",e:"False. The invoice price is only one piece. TCO adds use and maintenance costs."},
+{c:7,t:"TCO",q:"Supplier A is $2 cheaper per part, but its parts fail more and cost $5 more per part in repairs. Which statement is true?",o:["A has the higher total cost of ownership","A has the lower total cost of ownership","Their TCO is the same","TCO doesn't include repairs"],e:"A saves $2 on price but adds $5 in repairs, so it ends up $3 more per part. That's why you look at TCO, not just price."},
+{c:7,t:"Development",tf:true,q:"Supplier development is technical and financial help given to existing AND potential suppliers to improve quality or delivery.",e:"True. It can go to current suppliers or ones you hope to use."},
+{c:7,t:"Development",q:"A buyer loans a small supplier money to buy better equipment so its quality improves. This is…",o:["Supplier development","Supplier recognition","External certification","The squeezing trap"],e:"Financial or technical help to raise a supplier's capability = supplier development."},
+{c:7,t:"Recognition",q:"A company announces its top 10 suppliers at an annual awards dinner. This is…",o:["Supplier recognition","Supplier development","Early supplier involvement","Internal certification"],e:"Publicly celebrating good suppliers = recognition. It keeps them motivated."},
+{c:7,t:"ESI",q:"What is the main benefit of early supplier involvement (ESI)?",o:["Supplier expertise during design lowers costs and improves quality","Suppliers get paid sooner","Suppliers can skip delivery","It removes the need for quality checks forever"],e:"ESI brings suppliers in during product design, when their know-how saves the most money and prevents quality problems."},
+{c:7,t:"Certification",q:"After a supplier has been thoroughly vetted and internally certified, the buyer can usually…",o:["Skip incoming inspection of that supplier's goods","Stop paying that supplier","Avoid ISO standards","Move all freight by air"],e:"Internal certification means you already trust their quality, so incoming inspection isn't needed."},
+{c:7,t:"SRM system",q:"Which of these is a key characteristic to consider when building an SRM system?",o:["Performance measurement","Keeping supplier scorecards secret","Avoiding any technology","Choosing suppliers randomly"],e:"From your homework, the SRM characteristics are strategic alignment, supplier selection, collaboration/communication, performance measurement, and technology/information systems."},
+{c:7,t:"SRM",q:"Which supplier most needs full SRM attention?",o:["The only supplier of a critical engine part","The store that sells you printer paper","A one-time caterer for a party","A vending machine company"],e:"SRM is for high-volume, crucial suppliers or ones that need intensive technical work."},
+{c:7,t:"Squeezing",tf:false,q:"Pushing suppliers to cut their prices every single year is a good way to strengthen the relationship.",e:"False. That's the squeezing trap. It hurts trust and the partnership."},
 
 // ---------- CHAPTER 8 ----------
-{c:8,t:"Ops mgmt",q:"Operations management is mainly about…",o:["Managing how resources get turned into goods and services efficiently and at low cost","Running the company's advertising","Picking suppliers only","Handling customer returns"],e:"Operations management = managing how inputs (resources) become outputs (goods/services) efficiently."},
-{c:8,t:"Strategies",q:"Which strategy builds products ahead of time based on demand forecasts (push)?",o:["Make-to-stock (MTS)","Make-to-order (MTO)","Engineer-to-order (ETO)","Assemble-to-order (ATO)"],e:"MTS = build to the forecast and push it into stock. Food, textiles, groceries."},
-{c:8,t:"Strategies",q:"Which strategy has the SHORTEST lead time for the customer?",o:["Make-to-stock","Assemble-to-order","Make-to-order","Engineer-to-order"],e:"MTS items already exist on the shelf, so you just grab and ship. Shortest lead time."},
-{c:8,t:"Strategies",q:"Which strategy has the LONGEST lead time?",o:["Engineer-to-order","Make-to-stock","Assemble-to-order","Make-to-order"],e:"ETO has to design and engineer the product AND build it after the order comes in. Longest wait."},
-{c:8,t:"Strategies",q:"Put the strategies in order from shortest to longest lead time.",o:["MTS → ATO → MTO → ETO","ETO → MTO → ATO → MTS","ATO → MTS → ETO → MTO","MTO → MTS → ATO → ETO"],e:"Stock (already made) → Assemble (parts ready) → Make (start building) → Engineer (start designing). Each step adds more work after the order."},
-{c:8,t:"Strategies",q:"Dell keeps components on hand and puts a laptop together once you order it. That's…",o:["Assemble-to-order","Make-to-stock","Engineer-to-order","Continuous flow"],e:"Parts are pre-made and get assembled only once the order arrives = ATO. Dell is the textbook example."},
-{c:8,t:"Strategies",q:"Aircraft and custom bridges are usually made with which strategy?",o:["Make-to-order","Make-to-stock","Assemble-to-order","Continuous flow"],e:"MTO: production only starts after the order, so you can customize, but lead times are long."},
-{c:8,t:"Strategies",q:"Custom manufacturing equipment that is designed from scratch for one buyer is…",o:["Engineer-to-order","Make-to-stock","Assemble-to-order","Line flow"],e:"Designing + engineering + building after the order = ETO."},
-{c:8,t:"Strategies",q:"Why does engineer-to-order have the HIGHEST cost of poor quality?",o:["Each product is a one-off design, so a mistake means re-engineering or scrapping something expensive and unique","Because ETO products are cheap","Because ETO uses an assembly line","Because ETO products sit in a warehouse a long time"],e:"Cost of poor quality = what mistakes cost you. With ETO there's no repetition to learn from, and every unit is custom and pricey, so an error is very expensive to fix."},
-{c:8,t:"Strategies",q:"Groceries and textiles are classic examples of…",o:["Make-to-stock","Engineer-to-order","Make-to-order","Job shop"],e:"High-demand standard goods are made ahead to a forecast = MTS."},
-{c:8,t:"Processes",q:"Job shop and batch production are both…",o:["Intermittent systems (low volume, high variety)","Repetitive systems (high volume, low variety)","Types of carriers","Warehouse ownership models"],e:"Intermittent = job shop + batch: low volume, high variety. Repetitive = line flow + continuous: high volume, low variety."},
-{c:8,t:"Processes",q:"Line flow and continuous flow are both…",o:["Repetitive systems (high volume, low variety)","Intermittent systems (low volume, high variety)","Reverse logistics","Pricing methods"],e:"Repetitive systems pump out lots of standard products."},
-{c:8,t:"Processes",q:"A builder of one-of-a-kind custom homes using specialist workers is a…",o:["Job shop","Batch process","Line flow","Continuous flow"],e:"Job shop = unique custom products, often made by specialists."},
-{c:8,t:"Processes",q:"A bakery makes 200 loaves of rye, then switches to 200 croissants. That's…",o:["Batch production","Job shop","Continuous flow","Line flow"],e:"Batch = a small fixed quantity in one run that moves through stages, then you switch products."},
-{c:8,t:"Processes",q:"Car and phone assembly lines, where tasks are timed to each other, are…",o:["Line flow production","Batch production","Job shop","Engineer-to-order"],e:"Line flow = standard products moving down an assembly line with time-synced tasks."},
-{c:8,t:"Processes",q:"An oil refinery running 24/7 with heavy automation is…",o:["Continuous flow production","Batch production","Job shop","Assemble-to-order"],e:"Continuous flow = highly automated, nonstop, raw materials flowing through processes. Refineries and chemicals."},
-{c:8,t:"Processes",q:"What does the order J → B → L → C (Job shop, Batch, Line, Continuous) show?",o:["Moving from high variety / low volume to low variety / high volume","Moving from cheapest to most expensive product","Lead time from longest to shortest strategy","The 5-S steps"],e:"JBLC: job shop = tons of variety, few units. Continuous = one product, huge volume. Every step right = less variety, more volume."},
-{c:8,t:"Processes",q:"Which process makes the MOST variety at the LOWEST volume?",o:["Job shop","Batch","Line flow","Continuous flow"],e:"First in JBLC = most variety, least volume."},
-{c:8,t:"TCM",q:"Which is NOT a component of Total Cost of Manufacturing (TCM)?",o:["Advertising","Procurement","Warehousing","Transportation"],e:"TCM components: manufacturing, procurement, inventory, warehousing, transportation. Advertising isn't one."},
-{c:8,t:"TCM",q:"As production volume goes up, what usually happens?",o:["Cost per unit goes down, but inventory and warehousing costs go up","Every cost goes down","Cost per unit goes up","Nothing changes"],e:"Economies of scale cut per-unit cost, but you now have more stuff to store, so inventory/warehousing costs rise."},
-{c:8,t:"Lean",q:"Lean comes from which system?",o:["Toyota Production System (TPS)","ISO 9000","Interstate Commerce Act","Six Sigma DMAIC"],e:"Lean = waste reduction + value enhancement, built on the Toyota Production System."},
-{c:8,t:"Lean",q:"The goal of lean is to…",o:["Eliminate everything that doesn't add value in the customer's eyes","Lay off as many workers as possible","Automate every job","Hold more safety stock"],e:"Lean cuts waste, meaning anything the customer wouldn't pay for."},
-{c:8,t:"Lean",q:"Which statement about lean is TRUE?",o:["Lean is NOT just a cost-cutting program for layoffs or automation","Lean is mainly about layoffs","Lean is just a set of tools","Lean only works in hospitals"],e:"The notes stress it: lean is a philosophy, not a layoff/automation program and not just a toolkit."},
-{c:8,t:"5-S",q:"Which is NOT one of the 5-S steps?",o:["Speed up","Sort","Shine","Sustain"],e:"5-S = Sort, Set in order, Shine, Standardize, Sustain. A lean visual workplace tool."},
-{c:8,t:"5-S",q:"In 5-S, what comes right after 'Sort'?",o:["Set in order","Sustain","Shine","Standardize"],e:"Sort → Set in order → Shine → Standardize → Sustain."},
-{c:8,t:"Waste",q:"In the waste acronym DOWNTIME, what does the 'N' stand for?",o:["Non-utilized talent","Networking","Net revenue","New products"],e:"DOWNTIME = Defects, Overproduction, Waiting, Non-utilized talent, Transportation, Inventory, Motion, Extra processing."},
-{c:8,t:"Six Sigma",q:"Six Sigma is best described as…",o:["A disciplined, statistics-based method for removing the causes of defects and cutting variation","A warehouse layout method","A trucking regulation","A way to price shipments"],e:"Six Sigma = statistics + discipline to find and kill causes of defects and reduce variation."},
-{c:8,t:"Six Sigma",q:"The main focus of Six Sigma is to…",o:["Reduce variation in the process","Eliminate warehouses","Increase inventory","Speed up trucks"],e:"Six Sigma's thing is variation. Less variation = fewer defects."},
-{c:8,t:"Lean vs 6σ",q:"How do lean and Six Sigma fit together?",o:["Lean targets flow and waste; Six Sigma targets the process and its variation","They're the same thing","Lean is about variation; Six Sigma is about waste","They contradict each other and can't be used together"],e:"They complement each other: lean = flow + waste, Six Sigma = process + variation."},
+{c:8,t:"VSM / JIT",tf:false,q:"Moving people and materials when and where they're needed, as soon as possible, is called value stream mapping.",e:"False. That's just-in-time / lean thinking. Value stream mapping is a TOOL for mapping and analyzing process flow."},
+{c:8,t:"VSM / JIT",q:"Value stream mapping is best described as…",o:["A tool for mapping and analyzing the flow of a process to spot waste","Moving materials exactly when and where needed","A carrier pricing method","A type of warehouse"],e:"VSM maps how material and information flow through a process so you can see the waste."},
+{c:8,t:"VSM / JIT",q:"Moving people and materials exactly when and where they're needed, as soon as possible, describes…",o:["Just-in-time (lean) thinking","Value stream mapping","Make-to-stock","Break-bulk"],e:"That's JIT/lean. Don't confuse it with value stream mapping, which is a mapping tool."},
+{c:8,t:"Root cause",tf:true,q:"The root cause is the core issue that sets off the whole cause-and-effect chain that ends in the problem.",e:"True. The root cause is the real origin, not just a symptom."},
+{c:8,t:"Root cause",q:"A machine keeps jamming. Workers clear it every day, but nobody fixes the worn part causing it. The worn part is the…",o:["Root cause","Symptom","Histogram","Control limit"],e:"Clearing the jam treats the symptom. The worn part that starts the chain is the root cause."},
+{c:8,t:"Ops mgmt",tf:false,q:"Operations management means managing the process of turning demand plans into forecasts.",e:"False. Operations management turns inputs (and demand plans) into goods and services, not forecasts."},
+{c:8,t:"Strategies",tf:false,q:"Job shop processes work best with a make-to-stock strategy.",e:"False. Job shops make custom, low-volume work, so they fit make-to-order."},
+{c:8,t:"Strategies",q:"Job shop production lines up best with which strategy?",o:["Make-to-order","Make-to-stock","Continuous flow","Push forecasting"],e:"Custom, one-off work only starts after an order, so it's MTO."},
+{c:8,t:"Strategies",q:"Which TWO strategies line up best with batch manufacturing?",o:["Make-to-order and assemble-to-order","Make-to-stock and continuous flow","Engineer-to-order and line flow","Make-to-stock and engineer-to-order"],e:"Per your homework feedback: batch fits MTO and ATO."},
+{c:8,t:"Strategies",tf:true,q:"With make-to-order, manufacturing starts only after the customer's order is received.",e:"True. That's the definition of MTO. No finished goods sit around waiting."},
+{c:8,t:"Strategies",tf:false,q:"Assemble-to-order means the product is designed, engineered, and built to the customer's specs after the order.",e:"False. That's engineer-to-order. ATO just assembles pre-made parts after the order."},
+{c:8,t:"Strategies",q:"A sandwich shop makes sandwiches every morning and puts them in a grab-and-go cooler. That's…",o:["Make-to-stock","Make-to-order","Engineer-to-order","Assemble-to-order"],e:"Made ahead from a forecast and waiting on the shelf = MTS."},
+{c:8,t:"Strategies",q:"A sandwich shop keeps ingredients prepped and builds your sandwich once you order. That's…",o:["Assemble-to-order","Make-to-stock","Engineer-to-order","Continuous flow"],e:"Parts are ready, and final assembly happens after the order = ATO (like Dell)."},
+{c:8,t:"Strategies",q:"A tailor cuts and sews a suit from fabric only after you place an order. That's…",o:["Make-to-order","Make-to-stock","Assemble-to-order","Line flow"],e:"Building starts after the order (but the design already exists) = MTO."},
+{c:8,t:"Strategies",q:"An engineering firm designs a one-of-a-kind robot for a single factory after getting the contract. That's…",o:["Engineer-to-order","Make-to-order","Assemble-to-order","Make-to-stock"],e:"Design + engineering + build after the order = ETO. Longest lead time."},
+{c:8,t:"Strategies",q:"Which strategy is 'push', driven by forecasts?",o:["Make-to-stock","Make-to-order","Engineer-to-order","Assemble-to-order"],e:"MTS builds to the forecast and pushes product into stock. The others wait for orders (pull)."},
+{c:8,t:"Strategies",q:"Which strategy has the shortest lead time to get product to the customer?",o:["MTS","ATO","MTO","ETO"],e:"MTS product is already built, so it ships right away."},
+{c:8,t:"Strategies",q:"Which strategy has the highest cost of poor quality?",o:["Engineer-to-order","Make-to-stock","Assemble-to-order","Make-to-order"],e:"ETO items are unique and expensive, and there's no repetition to learn from, so mistakes cost the most."},
+{c:8,t:"Quality",q:"In operations, quality is defined by the…",o:["Customer","CEO","Supplier","Government"],e:"Quality is how well the product meets the customer's needs and expectations."},
+{c:8,t:"Quality",tf:true,q:"In operations, the customer is the one who defines quality.",e:"True. If it doesn't meet the customer's needs, it isn't quality."},
+{c:8,t:"Quality gurus",tf:false,q:"Crosby developed the cause-and-effect (fishbone) diagram.",e:"False. Ishikawa developed the fishbone diagram. Crosby is known for 'zero defects.'"},
+{c:8,t:"Quality gurus",q:"Who developed the cause-and-effect (fishbone) diagram?",o:["Ishikawa","Crosby","Toyota","Dell"],e:"Kaoru Ishikawa, so it's also called an Ishikawa diagram."},
+{c:8,t:"Quality gurus",q:"Philip Crosby is best known for…",o:["Zero defects","The fishbone diagram","The Interstate Commerce Act","Cross-docking"],e:"Crosby = zero defects. Ishikawa = fishbone."},
+{c:8,t:"7 QC tools",q:"Which tool plots two variables on two axes to show whether they're correlated?",o:["Scatter diagram","Histogram","Pareto analysis","Check sheet"],e:"Two variables, two axes, look for a correlation = scatter diagram."},
+{c:8,t:"7 QC tools",q:"Which tool graphs how a process changes over time?",o:["Control chart","Scatter diagram","Check sheet","Flow diagram"],e:"Process over time (often with upper and lower limits) = control chart."},
+{c:8,t:"7 QC tools",q:"Which tool ranks process problems from most to least severe?",o:["Pareto analysis","Histogram","Control chart","Scatter diagram"],e:"Biggest problems first = Pareto (the 80/20 idea)."},
+{c:8,t:"7 QC tools",q:"Which tool counts how often each identified problem happens?",o:["Check sheet","Pareto analysis","Flow diagram","Cause-and-effect diagram"],e:"Tally how often each problem occurs = check sheet."},
+{c:8,t:"7 QC tools",q:"Which tool lays out the sequence of steps or movements in a complex activity?",o:["Flow diagram","Histogram","Check sheet","Scatter diagram"],e:"The order of steps/actions = flow diagram."},
+{c:8,t:"7 QC tools",q:"Which tool shows data grouped into ranges as bars?",o:["Histogram","Control chart","Pareto analysis","Flow diagram"],e:"Data grouped into ranges = histogram."},
+{c:8,t:"7 QC tools",q:"Which tool helps brainstorm and isolate the causes of a problem?",o:["Cause-and-effect diagram","Control chart","Histogram","Check sheet"],e:"Brainstorming causes = cause-and-effect (fishbone) diagram."},
+{c:8,t:"7 QC tools",q:"Which is NOT one of the seven tools of quality control?",o:["SWOT analysis","Pareto analysis","Histogram","Check sheet"],e:"The 7 tools: scatter diagram, control chart, Pareto analysis, check sheet, flow diagram, histogram, cause-and-effect diagram. SWOT isn't one."},
+{c:8,t:"Six Sigma",q:"Six Sigma aims for about how many defects per million opportunities?",o:["3.4","34","340","3,400"],e:"Six Sigma = near-zero defects, about 3.4 per million opportunities."},
+{c:8,t:"Six Sigma",q:"In Six Sigma's DMAIC process, what does the 'C' stand for?",o:["Control","Cost","Customer","Change"],e:"DMAIC = Define, Measure, Analyze, Improve, Control."},
+{c:8,t:"Six Sigma",q:"In DMAIC, which step comes right after 'Measure'?",o:["Analyze","Improve","Define","Control"],e:"Define → Measure → Analyze → Improve → Control."},
+{c:8,t:"Six Sigma",q:"Which quality management process from Chapter 8 (not TQM) is data-driven and focused on cutting defects and variation?",o:["Six Sigma","Lean","5-S","Cross-docking"],e:"Six Sigma = data-driven, cuts defects and variation, and uses DMAIC."},
+{c:8,t:"Lean",q:"Which operating philosophy from Chapter 8 is about removing waste and improving flow?",o:["Lean","Six Sigma","Make-to-stock","Value-of-service"],e:"Lean = eliminate waste, improve flow, cut lead time and inventory, deliver customer value."},
+{c:8,t:"Lean",q:"Which is NOT a main objective of lean?",o:["Increasing inventory to be safe","Eliminating waste","Improving flow","Reducing lead time"],e:"Lean reduces inventory. Piling up extra stock is a kind of waste."},
+{c:8,t:"Lean",tf:false,q:"Lean is mainly a program for layoffs and automation.",e:"False. Lean is a philosophy of cutting waste and adding customer value, not a layoff program."},
+{c:8,t:"Six Sigma",tf:true,q:"Six Sigma uses statistics to find and remove the causes of defects and reduce variation.",e:"True. It's a disciplined, statistics-based method."},
+{c:8,t:"Lean vs 6σ",q:"One team is fixing bottlenecks and waiting time; another is reducing variation in part sizes. Which is which?",o:["First is lean, second is Six Sigma","First is Six Sigma, second is lean","Both are lean","Both are Six Sigma"],e:"Lean = flow and waste (bottlenecks, waiting). Six Sigma = variation."},
+{c:8,t:"5-S",q:"Labeling shelves so every tool has its own spot is which 5-S step?",o:["Set in order","Sort","Shine","Sustain"],e:"Sort (get rid of junk) → Set in order (a place for everything) → Shine (clean) → Standardize → Sustain."},
+{c:8,t:"5-S",q:"Getting rid of tools and parts that aren't needed is which 5-S step?",o:["Sort","Shine","Standardize","Set in order"],e:"Sort = remove what you don't need."},
+{c:8,t:"5-S",q:"Making 5-S a lasting habit is which step?",o:["Sustain","Standardize","Shine","Sort"],e:"Sustain = keep it going over time."},
+{c:8,t:"Waste",q:"In DOWNTIME, what does the 'O' stand for?",o:["Overproduction","Operations","Overhead","Ordering"],e:"Defects, Overproduction, Waiting, Non-utilized talent, Transportation, Inventory, Motion, Extra processing."},
+{c:8,t:"Processes",q:"A tattoo shop where every piece is custom and done by a specialist is a…",o:["Job shop","Batch process","Line flow","Continuous flow"],e:"Unique custom work by specialists = job shop."},
+{c:8,t:"Processes",q:"A craft brewery makes 500 gallons of IPA, cleans the tanks, then makes 500 gallons of stout. That's…",o:["Batch production","Line flow","Continuous flow","Job shop"],e:"Fixed quantity per run, then switch = batch."},
+{c:8,t:"Processes",q:"A chemical plant running nonstop with heavy automation is…",o:["Continuous flow","Batch","Job shop","Make-to-order"],e:"Nonstop, automated, raw materials flowing through = continuous flow."},
+{c:8,t:"Processes",q:"Which process has the HIGHEST volume and LOWEST variety?",o:["Continuous flow","Line flow","Batch","Job shop"],e:"JBLC: continuous is at the far end, with the most volume and least variety."},
+{c:8,t:"Processes",tf:false,q:"Continuous flow production is low volume, high variety.",e:"False. Continuous is high volume, low variety. Job shops are low volume, high variety."},
+{c:8,t:"TCM",tf:true,q:"As production volume goes up, inventory and warehousing costs tend to go up even though cost per unit goes down.",e:"True. More output means more to store."},
+{c:8,t:"TCM",q:"Which IS a component of total cost of manufacturing?",o:["Inventory","Advertising","Executive bonuses","Legal fees"],e:"TCM = manufacturing, procurement, inventory, warehousing, transportation."},
 
 // ---------- CHAPTER 9 ----------
-{c:9,t:"Logistics",q:"Logistics is the part of SCM that…",o:["Plans, implements, and controls the efficient flow and storage of goods, services, and info from origin to consumption","Only negotiates prices with suppliers","Only designs products","Only manages factory workers"],e:"Logistics = flow + storage of goods, services, and info, from where it starts to where it's used."},
-{c:9,t:"Logistics",q:"Logistics mainly creates which kinds of utility?",o:["Time and place utility","Form and taste utility","Possession and form utility","Price utility"],e:"A product is worth little if it isn't in the right PLACE at the right TIME."},
-{c:9,t:"Logistics",q:"Moving materials from suppliers to the buyer is…",o:["Inbound logistics","Outbound logistics","Reverse logistics","Cross-docking"],e:"Inbound = suppliers → you. Outbound = you → customer. Material handling = between sites."},
-{c:9,t:"Logistics",q:"Shipping finished goods to the customer is…",o:["Outbound logistics","Inbound logistics","Material handling","Procurement"],e:"Outbound = going out to the customer."},
-{c:9,t:"Warehouse",q:"Which is NOT a warehouse function?",o:["Transporting goods to the customer","Receiving","Picking","Packing"],e:"Warehouse functions: receive, store, pick, pack, ship (load the truck). The warehouse doesn't do the actual transportation."},
-{c:9,t:"Warehouse",q:"'Picking' in a warehouse means…",o:["Pulling items from storage to fill orders","Inspecting incoming deliveries","Putting shipping labels on boxes","Choosing a supplier"],e:"Pick = withdraw items to fill orders. Pack = put in containers + label."},
-{c:9,t:"Warehouse",q:"The 'receiving' function includes…",o:["Physically receiving, inspecting, and reporting incoming goods","Loading outgoing trucks","Driving the shipment to the customer","Recycling old products"],e:"Receive = physical receipt + inspection + reports."},
-{c:9,t:"Ownership",q:"Which warehouse is the 'hotel for inventory'?",o:["Public warehouse","Contract warehouse","Private warehouse","Cross-dock"],e:"Public = short-term storage for a fee, no investment, very flexible. Good for seasonal goods."},
-{c:9,t:"Ownership",q:"A company with big seasonal swings that wants zero investment should use a…",o:["Public warehouse","Private warehouse","Contract warehouse","Hub warehouse"],e:"Public warehouses = no investment + high flexibility for seasonal stuff."},
-{c:9,t:"Ownership",q:"Which warehouse is the 'apartment for inventory' (a long-term deal for specialized services)?",o:["Contract warehouse","Public warehouse","Private warehouse","Break-bulk warehouse"],e:"Contract = long-term arrangement (years), specialized services, negotiated cost."},
-{c:9,t:"Ownership",q:"Which warehouse gives the MOST control and lowest operating cost, but highest startup cost?",o:["Private warehouse","Public warehouse","Contract warehouse","3PL warehouse"],e:"Private = 'house for inventory': company-owned, most control, low running cost, expensive to start."},
-{c:9,t:"Distribution",q:"A warehouse takes small shipments from many suppliers and combines them into one full truckload for one customer. This is…",o:["Consolidation","Break-bulk","Cross-docking","Hub-and-spoke"],e:"Consolidation = many small IN → one FTL OUT."},
-{c:9,t:"Distribution",q:"A warehouse gets one big FTL from one supplier and splits it into LTL shipments for many customers. This is…",o:["Break-bulk","Consolidation","Intermodal","Platooning"],e:"Break-bulk = one big IN → many small OUT. The opposite of consolidation."},
-{c:9,t:"Distribution",q:"Unloading an incoming truck and loading the goods straight onto outbound trucks with little or no storage is…",o:["Cross-docking","Break-bulk","Private warehousing","Reverse logistics"],e:"Cross-docking skips storage. Goods go from dock to dock."},
-{c:9,t:"Distribution",q:"Which is a benefit of cross-docking?",o:["Lower inventory investment, storage space, and transportation costs","More inventory on hand","Longer storage times","Higher warehouse rent"],e:"No storage means less inventory, less space, and lower transport costs."},
-{c:9,t:"Network",q:"Compared with one warehouse, multiple warehouses mainly give you…",o:["Faster delivery to customers spread out geographically","Lower total complexity","Lower cost in every case","Less inventory to track"],e:"One warehouse = simpler and cheaper. Many warehouses = faster delivery to spread-out customers."},
-{c:9,t:"Network",q:"A central warehouse holds most inventory and feeds smaller local warehouses. This is…",o:["Hub-and-spoke","Cross-docking","Break-bulk","Market positioning"],e:"Hub-and-spoke = big central hub + small spoke warehouses serving local areas."},
-{c:9,t:"Location",q:"A warehouse placed near customers is…",o:["Market positioned","Product positioned","Intermediately positioned","Hub positioned"],e:"Market positioned = near the market (customers)."},
-{c:9,t:"Location",q:"A warehouse placed near supply sources is…",o:["Product positioned","Market positioned","Intermediately positioned","Spoke positioned"],e:"Product positioned = near where the product comes from."},
-{c:9,t:"Location",q:"A warehouse halfway between suppliers and customers that balances cost and service is…",o:["Intermediately positioned","Market positioned","Product positioned","Cross-docked"],e:"Intermediately positioned = midway, balancing costs and service."},
-{c:9,t:"3PL",q:"A 3PL is…",o:["An outsourced provider that handles your logistics for a fee","A government regulator","A type of pipeline","A pricing method"],e:"Third-party logistics = outsourced logistics. Small businesses and international shippers like them."},
-{c:9,t:"3PL",q:"Which kind of company especially favors using a 3PL?",o:["Small businesses, and companies doing international logistics","Only the largest companies in the world","Companies with no products","Only railroads"],e:"Notes: 3PLs are favored by small businesses and for international logistics."},
-{c:9,t:"Carriers",q:"A carrier that anyone can hire for a fee is a…",o:["Common carrier","Contract carrier","Private carrier","Exempt carrier"],e:"Common carrier = open to the general public for a fee."},
-{c:9,t:"Carriers",q:"A carrier that moves goods under contract for a specific, limited number of shippers is a…",o:["Contract carrier","Common carrier","Private carrier","Exempt carrier"],e:"Contract carrier = only a few shippers, under contract."},
-{c:9,t:"Carriers",q:"Walmart running its own truck fleet to haul its own goods is a…",o:["Private carrier","Common carrier","Contract carrier","Exempt carrier"],e:"Private carrier = a company hauling its own cargo as part of its main business."},
-{c:9,t:"Carriers",q:"A carrier that hauls commodities exempt from certain regulations (like the Interstate Commerce Act) is a…",o:["Exempt carrier","Common carrier","Contract carrier","Private carrier"],e:"Exempt carriers specialize in commodities that are exempt from certain regulations."},
-{c:9,t:"Modes",q:"Which mode is the MOST flexible and carries the most US freight?",o:["Truck","Rail","Pipeline","Water"],e:"Trucks go almost anywhere and carry over 80% of US freight. Best for short-to-medium hauls."},
-{c:9,t:"Modes",q:"Coal and sand going a long distance would most likely go by…",o:["Rail","Air","Truck","Pipeline"],e:"Rail = high capacity, slow, inflexible. Great for long-distance heavy/bulky stuff like coal and sand."},
-{c:9,t:"Modes",q:"Which mode is the most reliable with the lowest per-unit cost?",o:["Pipeline","Air","Truck","Rail"],e:"Pipeline is the most reliable and cheapest per unit. It only moves liquids and gases, though."},
-{c:9,t:"Modes",q:"Natural gas and petroleum mostly move by…",o:["Pipeline","Air","Truck","Water"],e:"Liquids and gases = pipeline."},
-{c:9,t:"Modes",q:"Diamonds and pharmaceuticals (high value-to-weight) usually ship by…",o:["Air","Water","Rail","Pipeline"],e:"Air is fastest and most expensive, so it's worth it only for high value-to-weight items."},
-{c:9,t:"Modes",q:"Which mode is very slow but very cheap, best for heavy, bulky, low-value materials?",o:["Water","Air","Truck","Pipeline"],e:"Water = slow and cheap, for heavy, bulky, low-value goods."},
-{c:9,t:"Modes",q:"Which mode is the FASTEST and MOST expensive?",o:["Air","Truck","Rail","Water"],e:"Air: fastest, priciest."},
-{c:9,t:"Modes",q:"A container goes by ship, then rail, then truck. This is…",o:["Intermodal transportation","Break-bulk","Cross-docking","Platooning"],e:"Intermodal = multiple modes for a single shipment, for cost efficiency."},
-{c:9,t:"LTL / FTL",q:"Compared with FTL, LTL shipping has…",o:["Slower transit and higher theft/damage risk","Faster transit and lower risk","A whole truck all to yourself","Lower per-unit cost on full loads"],e:"LTL shares the truck with others: more stops and handling = slower, more delay, more theft/damage risk."},
-{c:9,t:"LTL / FTL",q:"When does FTL win on cost?",o:["Lower per-unit cost when you have a full load","Lower total cost for small shipments","Always, no matter the size","Never"],e:"FTL = lower per-unit cost for full loads. LTL = lower total cost for small shipments."},
-{c:9,t:"LTL / FTL",q:"You need to ship 3 pallets, not a full truck. Which is usually cheaper overall?",o:["LTL","FTL","Pipeline","Air"],e:"For small freight, LTL lets you pay for only your share of the truck."},
-{c:9,t:"Regulation",q:"The Interstate Commerce Commission (ICC) was created in about…",o:["1887","1776","1976","1995"],e:"The Interstate Commerce Act of 1887 created the ICC. It was the start of heavy regulation."},
-{c:9,t:"Regulation",q:"The ICC was eliminated by the ICC Termination Act in…",o:["1995","1887","1976","1980"],e:"1995: ICC Termination Act ended the ICC."},
-{c:9,t:"Regulation",q:"The Railroad Revitalization (and Regulatory Reform) Act was passed in…",o:["1976","1887","1995","1920"],e:"1976, part of the deregulation wave of the 1970s."},
-{c:9,t:"Regulation",q:"What era is known for transportation DEregulation in the US?",o:["The 1970s (into 1980)","The 1880s","The 1930s","The 2010s"],e:"US went from heavy regulation (~1870–1970) to deregulation in the 1970s for more competition. Big 1980 acts like the Motor Carrier Act and Staggers Rail Act finished the job."},
-{c:9,t:"Regulation",q:"Why did the US deregulate transportation?",o:["To increase competition","To raise shipping prices","To ban trucks","To create the ICC"],e:"Deregulation = more competition among carriers."},
-{c:9,t:"Regulation",q:"Roughly when was US transportation HEAVILY regulated?",o:["About 1870 to 1970","About 1970 to 2020","Only during the 1990s","It never was"],e:"Heavy regulation ~1870–1970, then deregulation."},
-{c:9,t:"Terms of sale",q:"Under FOB origin, who pays shipping?",o:["The buyer","The seller","The carrier","The government"],e:"FOB origin: goods become the buyer's property at the origin (shipping point), so the buyer owns them in transit and pays freight."},
-{c:9,t:"Terms of sale",q:"Under FOB destination, who pays shipping?",o:["The seller","The buyer","The carrier","Split 50/50 by law"],e:"FOB destination: goods aren't the buyer's until they arrive, so the seller owns them in transit and pays."},
-{c:9,t:"Pricing",q:"Pricing transport at 'what the market will bear', based on how much customers value it, is…",o:["Value-of-service pricing","Cost-of-service pricing","Net-rate pricing","Combination pricing"],e:"Value of service = charge what customers think it's worth (the 'evil' one)."},
-{c:9,t:"Pricing",q:"Pricing based on the carrier's actual costs is…",o:["Cost-of-service pricing","Value-of-service pricing","Net-rate pricing","FOB pricing"],e:"Cost of service = price based on the actual costs incurred."},
-{c:9,t:"Pricing",q:"An all-inclusive price tailored to one customer's specific needs is…",o:["Net-rate pricing","Value-of-service pricing","Cost-of-service pricing","Combination pricing"],e:"Net-rate = all-inclusive, customized."},
-{c:9,t:"Pricing",q:"A middle ground between cost-of-service and value-of-service, common in volatile markets, is…",o:["Combination pricing","Net-rate pricing","FOB destination","Squeezing"],e:"Combination pricing sits between the two."},
-{c:9,t:"Reverse",q:"Which is NOT one of the 5 R's of reverse logistics?",o:["Rerouting","Returns","Recalls","Recycling"],e:"5 R's: Returns, Recalls, Repairs, Repackaging, Recycling."},
-{c:9,t:"Reverse",q:"About what share of returns happen because the customer was dissatisfied, NOT because of a defect?",o:["About 95%","About 5%","About 50%","About 25%"],e:"~95% of returns are dissatisfaction, which is why repackaging/restocking matters."},
-{c:9,t:"Reverse",q:"Product returns that are complex because of hazards or regulations are called…",o:["Recalls","Repairs","Repackaging","Break-bulk"],e:"Recalls = complex returns driven by hazards/regulations."},
-{c:9,t:"Reverse",q:"Refurbishing returned products is which R?",o:["Repairs","Recycling","Recalls","Returns"],e:"Repairs = refurbishing."},
-{c:9,t:"Reverse",q:"Reverse logistics costs about how much more than forward logistics?",o:["4–5 times more","Half as much","About the same","100 times more"],e:"Reverse logistics costs 4–5x more than forward logistics."},
-{c:9,t:"Reverse",q:"Reverse logistics takes roughly how many more processing steps than forward logistics?",o:["About 12 times more","About 2 times more","About the same","About 50 times more"],e:"~12x more processing steps."},
-{c:9,t:"Reverse",q:"Retail returns make up about what share of sales?",o:["6–10%","0.5–1%","25–30%","50%"],e:"Retail returns = roughly 6–10% of sales."},
-{c:9,t:"Tech",q:"What does TMS stand for in logistics software?",o:["Transportation Management System","Total Manufacturing Strategy","Truck Mileage Schedule","Third-party Management Service"],e:"Logistics software: WMS (Warehouse Management System), TMS (Transportation Management System), GTM (Global Trade Management)."},
-{c:9,t:"Tech",q:"Software for running warehouse operations is a…",o:["WMS","TMS","GTM","ISO"],e:"WMS = Warehouse Management System."},
-{c:9,t:"Trends",q:"Which is listed as a future trend in transportation?",o:["Platooning, driverless trucks, and drone delivery","Bringing back the ICC","Horse-drawn freight","Banning intermodal"],e:"Future trends: driverless trucks, drone delivery, platooning (trucks driving close together in a convoy, linked by tech)."},
-{c:9,t:"Transportation",q:"The main goal of transportation management is to…",o:["Get the right product to the right place at the right time","Store goods as long as possible","Choose suppliers","Design products"],e:"Plan, schedule, and control moving inventory so the right product gets to the right place at the right time."}
+{c:9,t:"Reverse",tf:false,q:"Reverse logistics moves resources from the point of origin to the point of consumption.",e:"False. That's forward logistics. Reverse goes from consumption BACK to origin (returns, recycling, disposal)."},
+{c:9,t:"Reverse",q:"Reverse logistics moves goods…",o:["From the point of consumption back toward the point of origin","From the supplier to the factory","From the warehouse to the customer","Only between two warehouses"],e:"Reverse = backward: customer → back up the chain."},
+{c:9,t:"Handling",tf:false,q:"Material handling is what moves goods and supplies to the customer.",e:"False. Material handling is movement and storage INSIDE a facility. Getting goods to the customer is transportation/outbound."},
+{c:9,t:"Handling",q:"A forklift moving pallets from the receiving dock to storage racks is…",o:["Material handling","Outbound logistics","Reverse logistics","Intermodal"],e:"Movement within a facility = material handling."},
+{c:9,t:"Logistics",q:"Which activity moves products to the customer?",o:["Outbound logistics","Inbound logistics","Material handling","Procurement"],e:"Outbound = shipping finished products to customers."},
+{c:9,t:"Warehouse",q:"Which is NOT a secondary function of a warehouse?",o:["Receiving","Assembly","Inspections","Repackaging"],e:"Receiving is PRIMARY (receive, store, pick, pack, ship). Assembly, inspections, and repackaging are secondary."},
+{c:9,t:"Warehouse",q:"Which of these is a SECONDARY warehouse function?",o:["Assembly","Picking","Shipping","Storage"],e:"Primary: receiving, storage, picking, packing, shipping. Secondary: things like assembly, inspection, repackaging."},
+{c:9,t:"Warehouse",q:"Which set lists the PRIMARY functions of a warehouse?",o:["Receiving, storage, picking, packing, shipping","Receiving, transportation, assembly, recycling, billing","Inspection, repackaging, assembly, returns, sales","Forecasting, design, pricing, marketing, hiring"],e:"Primary = receive, store, pick, pack, ship. Transportation is NOT a warehouse function."},
+{c:9,t:"Warehouse",tf:false,q:"Transportation is one of the primary functions of a warehouse.",e:"False. Warehouses ship (load trucks) but don't do the actual transportation."},
+{c:9,t:"Lean WH",q:"Which is NOT an example of a lean warehouse capability?",o:["Inventory counts","Cross-docking","Reduced lot sizes","Increased automation"],e:"Lean warehouse capabilities: cross-docking, reduced lot sizes, more automation. Inventory counts are just routine control."},
+{c:9,t:"Lean WH",q:"Which IS a lean warehouse capability?",o:["Reduced lot sizes","Holding extra safety stock","Longer storage times","Manual paper tracking"],e:"Smaller lots, cross-docking, and automation = lean."},
+{c:9,t:"Network",tf:true,q:"The hub warehouse feeds the spoke warehouses with inventory on a regular basis.",e:"True. The hub holds the bulk and keeps the spokes stocked."},
+{c:9,t:"Network",q:"Which warehouse network strategy is focused on customer alignment?",o:["Market","Product","Intermediate","Break-bulk"],e:"Market positioned = close to customers for fast delivery."},
+{c:9,t:"Network",q:"A steel company puts its warehouse right next to the iron ore mines. That's…",o:["Product positioned","Market positioned","Intermediately positioned","Hub-and-spoke"],e:"Near the supply source = product positioned."},
+{c:9,t:"3PL / 4PL",tf:false,q:"A 3PL is an interface between the client company and multiple logistics service providers.",e:"False. That's a 4PL. A 3PL actually performs the services (warehousing, transportation, etc.)."},
+{c:9,t:"3PL / 4PL",q:"A company that coordinates several logistics providers for a client, acting as the go-between, is a…",o:["4PL","3PL","Common carrier","Private carrier"],e:"4PL = integrator/interface over multiple providers. 3PL = does the work directly."},
+{c:9,t:"3PL / 4PL",q:"Which is a typical service a 3PL offers?",o:["Freight forwarding","Product design","Supplier awards","ISO certification"],e:"3PL services: transportation, warehousing, freight forwarding, order fulfillment, inventory management."},
+{c:9,t:"3PL / 4PL",q:"What does 3PL stand for?",o:["Third-party logistics","Three-point loading","Third-party leasing","Total process logistics"],e:"3PL = third-party logistics: an outside company handling your logistics for a fee."},
+{c:9,t:"Carriers",q:"A carrier hauling its own cargo as part of a business that produces, uses, sells, or buys that cargo is a…",o:["Private carrier","Common carrier","Contract carrier","Exempt carrier"],e:"Hauling your own stuff = private carrier."},
+{c:9,t:"Carriers",q:"A trucking company that hauls only for three specific shippers under signed agreements is a…",o:["Contract carrier","Common carrier","Private carrier","Exempt carrier"],e:"Limited number of shippers under contract = contract carrier."},
+{c:9,t:"Carriers",q:"A trucking company that will haul for anyone who pays the posted rate is a…",o:["Common carrier","Contract carrier","Private carrier","Exempt carrier"],e:"Open to the public for a fee = common carrier."},
+{c:9,t:"FOB",tf:false,q:"FOB origin means the seller transfers responsibility to the buyer at the point of delivery.",e:"False. That's FOB destination. With FOB origin, the buyer takes responsibility once the goods leave the seller."},
+{c:9,t:"FOB",q:"Goods shipped FOB destination get damaged in transit. Who owns the loss?",o:["The seller","The buyer","The warehouse","The ICC"],e:"FOB destination: the seller owns the goods until they arrive, so the seller eats the loss (and pays freight)."},
+{c:9,t:"FOB",q:"Goods shipped FOB origin get damaged in transit. Who owns the loss?",o:["The buyer","The seller","The 3PL","Nobody"],e:"FOB origin: the buyer owns the goods once they leave the seller, so it's the buyer's problem (and the buyer pays freight)."},
+{c:9,t:"Modes",q:"Which mode of transportation has the most capability?",o:["Rail","Truck","Air","Pipeline"],e:"Your homework: rail has the most capability, hauling huge and heavy loads. Trucks are the most FLEXIBLE."},
+{c:9,t:"Modes",q:"Which mode is the most flexible and carries the most US freight?",o:["Truck","Rail","Water","Air"],e:"Trucks go almost anywhere and carry over 80% of US freight."},
+{c:9,t:"Modes",q:"Which is NOT one of the five modes of transportation?",o:["Hyperloop","Pipeline","Water","Rail"],e:"The five modes: air, water, rail, truck, pipeline."},
+{c:9,t:"Modes",tf:false,q:"Air is the best mode for heavy, bulky, low-value goods.",e:"False. That's water. Air is for high value-to-weight items."},
+{c:9,t:"Modes",tf:true,q:"Pipeline is the most reliable mode with the lowest per-unit cost.",e:"True. It's limited to liquids and gases, though."},
+{c:9,t:"Modes",q:"A shipment of surgical heart valves (small, very valuable, urgent) should go by…",o:["Air","Water","Rail","Pipeline"],e:"High value-to-weight and urgent = air."},
+{c:9,t:"Modes",q:"Thousands of tons of grain going overseas, with cost mattering far more than speed, should go by…",o:["Water","Air","Truck","Pipeline"],e:"Heavy, bulky, low value, not urgent = water."},
+{c:9,t:"Cross-dock",tf:true,q:"Cross-docking moves goods from inbound to outbound vehicles with little or no storage in between.",e:"True. It skips storage, which cuts inventory and storage costs."},
+{c:9,t:"Distribution",q:"A retailer's warehouse gets small loads from 20 vendors and combines them into one full truck for a single store. That's…",o:["Consolidation","Break-bulk","Cross-docking","Market positioning"],e:"Many small in → one FTL out = consolidation."},
+{c:9,t:"Distribution",q:"One full truck of TVs arrives and gets split into small deliveries for 15 stores. That's…",o:["Break-bulk","Consolidation","Hub-and-spoke","Intermodal"],e:"One big in → many small (LTL) out = break-bulk."},
+{c:9,t:"Ownership",q:"A company wants maximum control and the lowest operating cost and doesn't mind a big upfront investment. Which warehouse?",o:["Private","Public","Contract","Cross-dock"],e:"Private ('house') = most control, lowest operating cost, highest startup cost."},
+{c:9,t:"Ownership",q:"A company signs a 5-year deal with a provider for specialized warehousing services at a negotiated cost. That's a…",o:["Contract warehouse","Public warehouse","Private warehouse","Break-bulk warehouse"],e:"Long-term, specialized, negotiated = contract ('apartment')."},
+{c:9,t:"Ownership",q:"A Halloween costume company needs extra space for just two months each year. Best choice?",o:["Public warehouse","Private warehouse","Contract warehouse","Pipeline"],e:"Short-term and seasonal with no investment = public ('hotel')."},
+{c:9,t:"LTL / FTL",tf:true,q:"LTL shipments usually carry higher theft and damage risk than FTL.",e:"True. Shared trucks mean more handling and stops."},
+{c:9,t:"Reverse",q:"Which is NOT one of the five R's of reverse logistics?",o:["Rework","Returns","Repairs","Repackaging"],e:"5 R's: Returns, Recalls, Repairs, Repackaging, Recycling. Rework isn't one."},
+{c:9,t:"Reverse",q:"A toy maker pulls a product off shelves because of a choking hazard. Which R is that?",o:["Recalls","Repairs","Repackaging","Recycling"],e:"Hazard/regulation-driven returns = recalls."},
+{c:9,t:"Reverse",q:"An unopened sweater gets returned and put back on the shelf for sale. Which R is that?",o:["Repackaging","Recycling","Recalls","Repairs"],e:"Restocking returned items = repackaging."},
+{c:9,t:"Reverse",tf:false,q:"Most product returns happen because the item was defective.",e:"False. About 95% of returns are because the customer was dissatisfied, not because of defects."},
+{c:9,t:"Reverse",tf:false,q:"Reverse logistics is cheaper than forward logistics.",e:"False. It costs about 4–5x more and takes about 12x more processing steps."},
+{c:9,t:"Regulation",tf:false,q:"The ICC was created in 1995.",e:"False. The ICC was created in 1887 and eliminated in 1995 by the ICC Termination Act."},
+{c:9,t:"Regulation",q:"Put these in order: ICC created, Railroad Revitalization Act, ICC eliminated.",o:["1887 → 1976 → 1995","1976 → 1887 → 1995","1887 → 1995 → 1976","1995 → 1976 → 1887"],e:"1887 ICC created → 1976 railroad act (deregulation era) → 1995 ICC eliminated."},
+{c:9,t:"Regulation",q:"The 1970s are known in US transportation history for…",o:["Deregulation","Creating the ICC","Banning trucks","Building the first pipelines"],e:"1970s = deregulation, opening things up to more competition."},
+{c:9,t:"Pricing",q:"An airline charges much more for a last-minute seat because travelers will pay it. That's…",o:["Value-of-service pricing","Cost-of-service pricing","Net-rate pricing","FOB origin"],e:"Charging what the market will bear = value of service."},
+{c:9,t:"Pricing",q:"A carrier adds up its fuel, labor, and equipment costs plus a margin to set its rate. That's…",o:["Cost-of-service pricing","Value-of-service pricing","Combination pricing","Net-rate pricing"],e:"Price based on actual costs = cost of service."},
+{c:9,t:"Utility",q:"Winter coats that arrive at the store in July have mostly lost which kind of utility?",o:["Time utility","Place utility","Form utility","Possession utility"],e:"Right product, wrong TIME. Logistics is supposed to deliver time and place utility."},
+{c:9,t:"Tech",q:"What does GTM stand for in logistics software?",o:["Global Trade Management","General Transport Model","Goods Tracking Method","Guaranteed Time Movement"],e:"WMS = Warehouse Management System, TMS = Transportation Management System, GTM = Global Trade Management."},
+{c:9,t:"Trends",q:"Trucks driving close together in a tech-linked convoy to save fuel is called…",o:["Platooning","Cross-docking","Break-bulk","Intermodal"],e:"Platooning is a future trend, along with driverless trucks and drone delivery."}
 ];
+
+// Generated math questions: new numbers every quiz
+const rint=(a,b)=>a+Math.floor(Math.random()*(b-a+1));
+const fmt=n=>String(Math.round(n*100)/100);
+function uniqOpts(right,cands){const seen=new Set([right]);const out=[right];for(const c of cands){if(!seen.has(c)&&out.length<4){seen.add(c);out.push(c)}}let k=1;while(out.length<4){const v=fmt(+right+k*2.5);if(!seen.has(v)){seen.add(v);out.push(v)}k++}return out}
+function genWeighted(){
+  const names=shuffle(["Quality","Delivery","Price","Service","Flexibility","Technology"]).slice(0,4);
+  const W=shuffle([[40,30,20,10],[35,25,25,15],[30,30,25,15],[45,25,20,10],[30,25,25,20]][rint(0,4)]);
+  const R=names.map(()=>rint(12,20)*5);
+  const s=W.reduce((a,w,k)=>a+w*R[k]/100,0);
+  const avg=R.reduce((a,b)=>a+b,0)/4;
+  const rev=W.slice().reverse().reduce((a,w,k)=>a+w*R[k]/100,0);
+  const right=fmt(s);
+  const work=W.map((w,k)=>`${w/100}×${R[k]}`).join(' + ');
+  return {c:7,t:"Weighted math",q:"Using the weighted-criteria evaluation system, what is this supplier's overall performance score?",
+    d:`<table class="tbl"><tr><th>Criterion</th><th>Weight</th><th>Rating</th></tr>${names.map((n,k)=>`<tr><td>${n}</td><td>${W[k]}%</td><td>${R[k]}</td></tr>`).join('')}</table>`,
+    o:uniqOpts(right,[fmt(avg),fmt(rev),fmt(s+5)]),
+    e:`Multiply each rating by its weight, then add: ${work} = ${right}. (Just averaging the ratings gives ${fmt(avg)}, which ignores the weights.)`};
+}
+function genTCO(){
+  const yrs=rint(3,5),pa=rint(8,14)*100,ma=rint(3,6)*100,pb=pa+rint(2,6)*100,mb=ma-rint(1,2)*100,ship=rint(1,4)*50;
+  const ta=pa+ship+ma*yrs,tb=pb+ship+mb*yrs;
+  const right=`$${ta.toLocaleString()}`;
+  const c=[`$${pa.toLocaleString()}`,`$${(pa+ma).toLocaleString()}`,`$${(pa+ship).toLocaleString()}`,`$${(ta+ma).toLocaleString()}`];
+  return {c:7,t:"TCO math",q:`Machine A costs $${pa.toLocaleString()}, plus $${ship} shipping and $${ma}/year in maintenance. What is its total cost of ownership over ${yrs} years?`,
+    o:[right,...c.filter(x=>x!==right).slice(0,3)],
+    e:`TCO = price + shipping + maintenance × years = ${pa} + ${ship} + ${ma}×${yrs} = ${right}. (For comparison, Machine B at $${pb.toLocaleString()} with $${mb}/yr maintenance would come to $${tb.toLocaleString()}${tb<ta?', cheaper overall despite the higher price':''}.)`};
+}
 
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -277,18 +326,26 @@ function start(list){
   deck=list;i=0;score=0;streak=0;missed=[];
   $('qt').textContent=deck.length;show('play');render();
 }
+const isTF=q=>q.tf!==undefined;
+const ans=q=>isTF(q)?(q.tf?'True':'False'):q.o[0];
 function newQuiz(){
   const pool=Q.filter(q=>chaps.has(q.c));
-  start(shuffle(pool).slice(0,Math.min(len,pool.length)));
+  let d=shuffle(pool).slice(0,Math.min(len,pool.length));
+  if(chaps.has(7)){ // swap in fresh math problems with new numbers
+    const gens=len>=20?[genWeighted(),genTCO()]:[genWeighted()];
+    gens.forEach(g=>{if(d.length<len)d.push(g);else d[d.length-1-gens.indexOf(g)]=g});
+    d=shuffle(d);
+  }
+  start(d);
 }
 
 function render(){
   answered=false;cur=deck[i];
-  const opts=shuffle(cur.o.map((t,k)=>({t,ok:k===0})));
+  const opts=isTF(cur)?[{t:'True',ok:cur.tf},{t:'False',ok:!cur.tf}]:shuffle(cur.o.map((t,k)=>({t,ok:k===0})));
   cur._opts=opts;
   $('qn').textContent=i+1;$('sc').textContent=score;$('st').textContent=streak;
-  $('tag').textContent='CH '+cur.c;$('topic').textContent=cur.t;
-  $('qtext').textContent=cur.q;
+  $('tag').textContent='CH '+cur.c;$('topic').textContent=isTF(cur)?cur.t+' · True / False':cur.t;
+  $('qtext').textContent=cur.q;$('qd').innerHTML=cur.d||'';
   $('opts').innerHTML=opts.map((o,k)=>`<button class="opt" data-k="${k}"><span class="k">${k+1}</span><span>${esc(o.t)}</span></button>`).join('');
   $('fb').hidden=true;$('nextBtn').hidden=true;
   moveTruck();
@@ -296,8 +353,9 @@ function render(){
 }
 
 function pick(k){
-  if(answered)return;answered=true;
+  if(answered||!cur._opts[k])return;answered=true;
   const opts=cur._opts,btns=$('opts').querySelectorAll('.opt');
+  if(!opts[k])return;
   const right=opts[k].ok;
   btns.forEach((b,n)=>{b.disabled=true;if(opts[n].ok)b.classList.add('right');else if(n===k)b.classList.add('wrong')});
   if(right){score++;streak++}else{streak=0;missed.push({q:cur,picked:opts[k].t})}
@@ -324,7 +382,7 @@ function finish(){
   const msg=pct>=90?'You\'re ready for the final.':pct>=75?'Solid. Go back over the misses below.':pct>=60?'Getting there. Retry the ones you missed.':'Go through the misses below, then retry them.';
   $('resLine').textContent=`${score} of ${deck.length} correct. ${msg}`;
   $('retryBtn').hidden=!missed.length;
-  $('missList').innerHTML=missed.map(m=>`<li><b>${esc(m.q.q)}</b>You said: ${esc(m.picked)}<br><span class="a">Answer: ${esc(m.q.o[0])}</span><br>${esc(m.q.e)}</li>`).join('');
+  $('missList').innerHTML=missed.map(m=>`<li><b>${esc(m.q.q)}</b>${m.q.d||''}You said: ${esc(m.picked)}<br><span class="a">Answer: ${esc(ans(m.q))}</span><br>${esc(m.q.e)}</li>`).join('');
   show('res');showBest();window.scrollTo({top:0});
 }
 
