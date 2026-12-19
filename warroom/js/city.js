@@ -45,15 +45,17 @@ function groundTexture() {
 }
 
 export class CityCam {
-  constructor(renderer) {
+  constructor(renderer, opts = {}) {
     this.renderer = renderer;
-    this.rt = new THREE.WebGLRenderTarget(1024, 576, { samples: 4 });
+    const portrait = !!opts.portrait;
+    this.rt = portrait ? new THREE.WebGLRenderTarget(576, 1024, { samples: 4 }) : new THREE.WebGLRenderTarget(1024, 576, { samples: 4 });
     this.rt.texture.colorSpace = THREE.SRGBColorSpace;
     const S = this.scene = new THREE.Scene();
     S.background = new THREE.Color(0x1a2433);
     S.fog = new THREE.Fog(0x1a2433, 60, 140);
-    this.cam = new THREE.PerspectiveCamera(42, 16 / 9, 0.5, 300);
-    this.cam.position.set(31, 23, 36); this.cam.lookAt(0, 0, -6);
+    this.cam = portrait ? new THREE.PerspectiveCamera(58, 9 / 16, 0.5, 300) : new THREE.PerspectiveCamera(42, 16 / 9, 0.5, 300);
+    if (portrait) { this.cam.position.set(20, 38, 50); this.cam.lookAt(0, 0, -8); }
+    else { this.cam.position.set(31, 23, 36); this.cam.lookAt(0, 0, -6); }
     this.camBase = this.cam.quaternion.clone();
     this.t = 0; this.mood = 'calm'; this.bbIndex = 0; this.bbTimer = 0;
 
@@ -77,12 +79,13 @@ export class CityCam {
       const z = side === 's' ? out : side === 'n' ? -out : along;
       blocks.push({ x, z, w, d, floors, tint: [0xb9a88f, 0x9c8f7d, 0xd0c2a8, 0x8a8177, 0xc4b69b][Math.floor(rnd() * 5)] });
     }
-    this.windowMats = [];
+    this.windowMats = []; this.windowSpecs = [];
     for (const b of blocks) {
       const h = b.floors * 3.1;
-      const tex = windowsTexture(Math.round(b.w / 1.6), b.floors, 0.35, Math.floor(rnd() * 99999) + 1);
+      const spec = { cols: Math.round(b.w / 1.6), rows: b.floors, seed: Math.floor(rnd() * 99999) + 1 };
+      const tex = windowsTexture(spec.cols, spec.rows, 0.35, spec.seed);
       const side = m(b.tint, 0.9, { emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0.9 });
-      this.windowMats.push(side);
+      this.windowMats.push(side); this.windowSpecs.push({ ...spec, mat: side });
       const roof = m(0x5a534b);
       const mesh = new THREE.Mesh(new THREE.BoxGeometry(b.w, h, b.d), [side, side, roof, roof, side, side]);
       mesh.position.set(b.x, h / 2, b.z); S.add(mesh);
@@ -98,8 +101,8 @@ export class CityCam {
     const main = new THREE.Mesh(new THREE.BoxGeometry(30, 9, 10), white); main.position.y = 4.5; pal.add(main);
     const dome = new THREE.Mesh(new THREE.SphereGeometry(5, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2), m(0xc9a44a, 0.35, { metalness: 0.7 })); dome.position.y = 9; pal.add(dome);
     for (let i = -6; i <= 6; i++) { const col = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.4, 8, 10), white); col.position.set(i * 2.2, 4, 5.6); pal.add(col); }
-    const portrait = new THREE.Mesh(new THREE.PlaneGeometry(6, 7), new THREE.MeshBasicMaterial({ map: portraitTexture() }));
-    portrait.position.set(0, 5.2, 5.25); pal.add(portrait);
+    const portraitMesh = new THREE.Mesh(new THREE.PlaneGeometry(6, 7), new THREE.MeshBasicMaterial({ map: portraitTexture() }));
+    portraitMesh.position.set(0, 5.2, 5.25); pal.add(portraitMesh);
 
     // statue in the plaza
     const statue = new THREE.Group(); S.add(statue);
@@ -188,6 +191,15 @@ export class CityCam {
   }
 
   setMood(m) { this.mood = m; }
+
+  // Share of windows lit at night (more power = brighter city). Same seed, so lights only get added.
+  setPower(lit) {
+    if (this.lit === lit) return;
+    this.lit = lit;
+    for (const w of this.windowSpecs) { w.mat.emissiveMap.dispose(); w.mat.emissiveMap = windowsTexture(w.cols, w.rows, lit, w.seed); w.mat.needsUpdate = true; }
+  }
+
+  setLambo(visible) { this.lambo.visible = visible; }
 
   render(dt) {
     this.t += dt;

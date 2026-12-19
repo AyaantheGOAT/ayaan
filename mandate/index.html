@@ -6,114 +6,143 @@
 <meta name="theme-color" content="#07090b">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<title>Mandate · Form tracker</title>
-<meta name="description" content="Camera form tracker for push-ups, squats and planks. Clean reps enrich your nation's uranium; sloppy reps get skimmed by corruption.">
+<title>Arma · President’s phone</title>
+<meta name="description" content="The president of Arma's phone: live cameras of your country, requests from your ministers, and workouts that pay for your decisions.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,500..900&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="styles.css">
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"
+} }
+</script>
 </head>
 <body>
 
+<!-- live camera wallpaper -->
+<canvas id="wall"></canvas>
+<div class="wall-shade"></div>
+
 <!-- HOME -->
-<section id="home" class="screen on">
+<main id="home">
   <header class="top">
-    <span class="brand">Mandate</span>
-    <span id="streak" class="streak"></span>
+    <div>
+      <b class="brand">ARMA</b>
+      <span id="moodPill" class="pill">All quiet</span>
+    </div>
+    <button id="balanceBtn" class="balance" aria-label="Open bank"><span class="coin">M</span><b id="balance">0</b></button>
   </header>
 
-  <div class="reactor">
-    <svg id="homeRing" class="ring" viewBox="0 0 200 200" aria-hidden="true">
-      <circle class="track" cx="100" cy="100" r="88"/>
-      <circle id="homeArc" class="arc" cx="100" cy="100" r="88" pathLength="100"/>
-      <g class="blades" id="homeBlades"></g>
-    </svg>
-    <div class="reactor-core">
-      <span class="label">National enrichment</span>
-      <strong id="homePct">0.0%</strong>
-      <span id="homeStage" class="stage">Natural uranium</span>
-    </div>
-  </div>
-  <p class="pitch">Every clean rep spins your centrifuges. Sloppy reps get skimmed by corrupt officials before they reach the plant. Weapons grade is 90%.</p>
+  <button id="chirp" class="chirp" aria-label="Next post">
+    <span class="chirp-logo">Chirp</span>
+    <span id="chirpText"></span>
+  </button>
 
-  <div class="picker" id="picker" role="radiogroup" aria-label="Exercise"></div>
+  <section id="requests" class="requests" aria-live="polite"></section>
+
+  <nav class="dock">
+    <button data-open="cams"><span class="app"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="13" height="12" rx="2"/><path d="M16 10l5-3v10l-5-3z"/></svg></span>Cams</button>
+    <button data-open="bank"><span class="app gold"><svg viewBox="0 0 24 24"><path d="M3 10l9-5 9 5M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18"/></svg></span>Bank</button>
+    <button data-open="train"><span class="app blue"><svg viewBox="0 0 24 24"><path d="M6 7v10M18 7v10M3 10v4M21 10v4M6 12h12"/></svg></span>Train</button>
+    <button data-open="news"><span class="app"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M8 3l4 3 4-3"/></svg></span>News</button>
+  </nav>
+</main>
+
+<!-- CAMS -->
+<section id="cams" class="panel">
+  <header class="panel-top"><button class="back" data-close>‹ Home</button><h1>Cameras</h1></header>
+  <div id="camGrid" class="cam-grid"></div>
+</section>
+
+<!-- FULLSCREEN FEED -->
+<section id="viewer" class="viewer">
+  <canvas id="viewCanvas"></canvas>
+  <header class="viewer-top"><button class="back" id="viewerClose">‹ Cameras</button></header>
+  <p id="viewerNote" class="viewer-note"></p>
+</section>
+
+<!-- BANK -->
+<section id="bank" class="panel">
+  <header class="panel-top"><button class="back" data-close>‹ Home</button><h1>National Bank of Arma</h1></header>
+  <div class="bank-hero">
+    <span class="label">Mandate available</span>
+    <div class="big"><span class="coin lg">M</span><b id="bankBalance">0</b></div>
+    <span id="bankWeek" class="label"></span>
+  </div>
+  <div id="skimCard" class="card skim"></div>
+  <h2>Activity</h2>
+  <ul id="txList" class="tx"></ul>
+  <div class="card locked">
+    <b>Offshore account</b>
+    <span>Not opened. Some presidents keep one, just in case.</span>
+  </div>
+  <button id="resetBtn" class="link">Reset progress</button>
+</section>
+
+<!-- NEWS -->
+<section id="news" class="panel">
+  <header class="panel-top"><button class="back" data-close>‹ Home</button><h1>News</h1></header>
+  <div class="seg" role="tablist">
+    <button role="tab" data-ch="ant" aria-selected="true">ANT · State TV</button>
+    <button role="tab" data-ch="gnn" aria-selected="false">GNN · World</button>
+  </div>
+  <div id="newsList" class="news-list"></div>
+</section>
+
+<!-- TRAIN -->
+<section id="train" class="panel">
+  <header class="panel-top"><button class="back" data-close>‹ Home</button><h1>Train</h1></header>
+  <p class="lede">Clean reps turn into Mandate. Sloppy reps get half skimmed by corrupt officials.</p>
+  <div id="picker" class="picker"></div>
   <p id="viewTip" class="tip"></p>
-
-  <button id="startBtn" class="cta">Start set</button>
+  <button id="trainStart" class="cta">Start training</button>
   <p id="modelNote" class="note">Loading body tracking…</p>
+  <p id="streakNote" class="note"></p>
 </section>
 
-<!-- WORKOUT -->
-<section id="work" class="screen">
-  <div class="stage-wrap">
-    <video id="video" playsinline muted></video>
-    <canvas id="overlay"></canvas>
-    <div class="vignette"></div>
+<!-- PAYMENT SHEET -->
+<div id="sheetWrap" class="sheet-wrap" hidden>
+  <div class="sheet" role="dialog" aria-labelledby="sheetTitle">
+    <span class="grab"></span>
+    <span id="sheetFrom" class="label"></span>
+    <h3 id="sheetTitle"></h3>
+    <p id="sheetCost" class="sheet-cost"></p>
+    <button id="payReps" class="cta"></button>
+    <button id="payBalance" class="cta ghost"></button>
+    <button id="sheetCancel" class="link">Cancel</button>
   </div>
+</div>
 
-  <header class="hud-top">
-    <button id="closeBtn" class="icon" aria-label="End set"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
-    <span id="hudName" class="hud-name">Push-ups</span>
-    <div class="hud-actions">
-      <button id="soundBtn" class="icon" aria-label="Voice coaching on"><svg viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z"/><path class="wave" d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12"/></svg></button>
-      <button id="flipBtn" class="icon" aria-label="Switch camera"><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 0 1-14 5.3M4 12a8 8 0 0 1 14-5.3"/><path d="M18 3v4h-4M6 21v-4h4"/></svg></button>
-    </div>
+<!-- WORKOUT SESSION (training and pay-with-reps) -->
+<section id="session" class="session">
+  <video id="video" playsinline muted></video>
+  <canvas id="overlay"></canvas>
+  <div class="ses-shade"></div>
+  <header class="ses-top">
+    <button id="sesClose" class="icon" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    <div class="ses-title"><b id="sesTitle"></b><span id="sesSub"></span></div>
+    <button id="flipBtn" class="icon" aria-label="Switch camera"><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 0 1-14 5.3M4 12a8 8 0 0 1 14-5.3"/><path d="M18 3v4h-4M6 21v-4h4"/></svg></button>
   </header>
-
-  <div class="counter">
-    <svg class="ring mini" viewBox="0 0 200 200" aria-hidden="true">
-      <circle class="track" cx="100" cy="100" r="88"/>
-      <circle id="setArc" class="arc" cx="100" cy="100" r="88" pathLength="100"/>
-      <g class="blades" id="workBlades"></g>
-    </svg>
-    <div class="count-core">
-      <strong id="count">0</strong>
-      <span id="unit">reps</span>
-    </div>
+  <div class="ses-ring">
+    <svg viewBox="0 0 120 120" aria-hidden="true"><circle class="track" cx="60" cy="60" r="52"/><circle id="sesRing" class="arc" cx="60" cy="60" r="52" pathLength="100"/></svg>
+    <div class="ses-count"><b id="sesCount">0</b><span id="sesOf"></span></div>
   </div>
-
-  <div id="floaters" class="floaters" aria-hidden="true"></div>
-
-  <footer class="hud-bottom">
-    <div id="cue" class="cue">Get in frame</div>
+  <div id="visual" class="visual"></div>
+  <footer class="ses-bottom">
+    <div id="cue" class="cue"></div>
     <div class="formbar"><i id="formFill"></i></div>
-    <div class="hud-row">
-      <span id="lastRep" class="chip">—</span>
-      <span class="enrich"><span id="workPct">0.0%</span> enriched</span>
-    </div>
-    <button id="doneBtn" class="cta ghost">Finish set</button>
+    <div class="ses-row"><span id="lastRep" class="chip">—</span></div>
+    <button id="finishBtn" class="cta ghost">Finish and deposit</button>
   </footer>
-
   <div id="countdown" class="countdown"></div>
-  <div id="camError" class="cam-error" hidden>
-    <p id="camErrorText">Camera blocked.</p>
-    <button id="camRetry" class="cta">Try again</button>
-  </div>
+  <div id="authorized" class="authorized"><div class="check"><svg viewBox="0 0 52 52"><circle cx="26" cy="26" r="24"/><path d="M15 27l7 7 15-16"/></svg></div><b>Authorized</b></div>
+  <div id="camError" class="cam-error" hidden><p id="camErrorText"></p><button id="camRetry" class="cta">Try again</button></div>
 </section>
 
-<!-- SUMMARY -->
-<section id="sum" class="screen">
-  <header class="top"><span class="brand">Set complete</span></header>
-  <div class="sum-hero">
-    <strong id="sumCount">0</strong>
-    <span id="sumUnit">clean push-ups</span>
-  </div>
-  <div class="sum-grid">
-    <div><span>Average form</span><b id="sumAvg">0</b></div>
-    <div><span>Fuel delivered</span><b id="sumFuel">0</b></div>
-    <div><span>Skimmed</span><b id="sumSkim" class="bad">0</b></div>
-  </div>
-  <div id="sumBars" class="bars"></div>
-  <div class="sum-enrich">
-    <span class="label">Enrichment</span>
-    <div class="enrich-line"><b id="sumFrom">0%</b><i class="arrow">→</i><b id="sumTo" class="hot">0%</b></div>
-    <span id="sumStage" class="stage"></span>
-    <p id="sumNews" class="news"></p>
-  </div>
-  <button id="againBtn" class="cta">Another set</button>
-  <button id="homeBtn" class="cta ghost">Back to base</button>
-</section>
+<div id="toast" class="toast" role="status"></div>
 
-<script type="module" src="app.js"></script>
+<script type="module" src="js/app.js"></script>
 </body>
 </html>

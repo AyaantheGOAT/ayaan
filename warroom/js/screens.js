@@ -3,18 +3,18 @@ import * as THREE from 'three';
 import { NEWS } from './world.js';
 
 // CCTV shader: the city render target with scanlines, grain, vignette and a slightly washed grade.
-export function cctvMaterial(texture) {
+export function cctvMaterial(texture, gain = 1) {
   return new THREE.ShaderMaterial({
     toneMapped: false,
-    uniforms: { map: { value: texture }, time: { value: 0 }, alarm: { value: 0 } },
+    uniforms: { map: { value: texture }, time: { value: 0 }, alarm: { value: 0 }, gain: { value: gain } },
     vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
     fragmentShader: `
-      uniform sampler2D map; uniform float time; uniform float alarm; varying vec2 vUv;
+      uniform sampler2D map; uniform float time; uniform float alarm; uniform float gain; varying vec2 vUv;
       float rand(vec2 c){ return fract(sin(dot(c, vec2(12.9898,78.233))) * 43758.5453); }
       void main(){
         vec2 uv = vUv;
         uv.x += (rand(vec2(floor(uv.y*180.0), floor(time*20.0))) - 0.5) * 0.0015;   // line jitter
-        vec3 c = texture2D(map, uv).rgb;
+        vec3 c = texture2D(map, uv).rgb * gain;
         float l = dot(c, vec3(0.299,0.587,0.114));
         c = mix(c, vec3(l), 0.35) * vec3(0.95,1.02,1.0);                               // washed security-camera grade
         c *= 0.88 + 0.12 * sin(uv.y * 900.0);                                         // scanlines
