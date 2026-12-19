@@ -8,6 +8,7 @@ export const FEEDS = [
   { id: 'border', cam: 'CAM 11', name: 'Northern border post' },
   { id: 'port', cam: 'CAM 21', name: 'Port Massa · North pier' },
   { id: 'site7', cam: 'CAM 77', name: 'Site 7 · Entrance', secret: true },
+  { id: 'sat', cam: 'ARMASAT-1', name: 'Satellite · Abyssa border', needs: 'satellite' },
 ];
 
 // ── live 3D city on a canvas ──
@@ -34,10 +35,11 @@ export class LiveCity {
     const m = this.quad.children[0];
     m.scale.set(view > feed ? 1 : feed / view, view > feed ? view / feed : 1, 1);
   }
-  apply(flags, mood) {
+  apply(flags, mood, owned = {}) {
     this.city.setMood(mood);
-    this.city.setPower(flags.power ? 0.62 : 0.35);
-    this.city.setLambo(!flags.daroAudited);
+    this.city.setPower(owned.solar ? 0.85 : flags.power ? 0.62 : 0.35);
+    this.city.setLambo(!flags.daroAudited || !!owned.lambo);
+    this.city.setStatueGold(!!owned.statue);
   }
   render(dt) {
     this.t += dt;
@@ -95,6 +97,8 @@ export function drawBorder(g, W, H, t, f) {
     truck(g, W * 0.12, H * 0.8, s * 1.4); truck(g, W * 0.3, H * 0.86, s * 1.6); truck(g, W * 0.68, H * 0.9, s * 1.8);
     for (let i = 0; i < 6; i++) person(g, W * (0.4 + 0.05 * i) + Math.sin(t * 0.7 + i * 2) * 8 * s, H * 0.76 + (i % 2) * 6 * s, s * 1.3);
   } else person(g, px - 6 * s, py, s * 1.2);
+  if (f.own?.tank) tank(g, W * 0.36, H * 0.74, s * 1.5);
+  if (f.own?.drones) for (let i = 0; i < 3; i++) { const a = t * 0.5 + i * 2.1; drone(g, W * (0.5 + Math.cos(a) * 0.32), H * (0.2 + Math.sin(a * 1.3) * 0.05 + i * 0.04), s); }
   if (f.jetAt) drawIntercept(g, W, H, (Date.now() - f.jetAt) / 1000, s);
   // drifting dust
   g.fillStyle = 'rgba(230,200,160,0.25)';
@@ -128,6 +132,15 @@ export function drawPort(g, W, H, t, f) {
     const hx = x - (20 + Math.sin(t * 0.4 + k) * 15) * s, hy = H * (0.55 + Math.sin(t * 0.6 + k) * 0.08);
     g.lineWidth = 1; g.beginPath(); g.moveTo(hx, H * 0.38); g.lineTo(hx, hy); g.stroke();
     g.fillStyle = '#3a6a9a'; g.fillRect(hx - 6 * s, hy, 12 * s, 6 * s);
+  }
+  if (f.own?.yacht) {
+    // Sovereign: white superyacht at the near quay, gently bobbing
+    const yx = W * 0.5, yy = H * 0.78 + Math.sin(t * 1.2) * 1.2 * s;
+    g.fillStyle = '#f4f2ec'; g.beginPath(); g.moveTo(yx - 60 * s, yy - 9 * s); g.lineTo(yx + 70 * s, yy - 9 * s); g.lineTo(yx + 84 * s, yy - 16 * s); g.lineTo(yx + 64 * s, yy); g.lineTo(yx - 54 * s, yy); g.fill();
+    g.fillStyle = '#e6e2d8'; g.fillRect(yx - 40 * s, yy - 17 * s, 80 * s, 8 * s); g.fillRect(yx - 26 * s, yy - 24 * s, 48 * s, 7 * s);
+    g.fillStyle = '#1b2630'; g.fillRect(yx - 36 * s, yy - 15 * s, 72 * s, 3 * s); g.fillRect(yx - 22 * s, yy - 22 * s, 40 * s, 2.5 * s);
+    g.fillStyle = '#c9a44a'; g.fillRect(yx - 54 * s, yy - 4 * s, 118 * s, 1.2 * s);
+    g.fillStyle = '#1b2630'; g.font = `700 ${4.5 * s}px Inter, sans-serif`; g.fillText('SOVEREIGN', yx - 50 * s, yy - 1.5 * s);
   }
   if (f.pier) {
     // grey foreign warship at the pier
@@ -168,6 +181,17 @@ export function drawSite7(g, W, H, t, f) {
   // a truck arrives every ~14 s
   const k = (t % 14) / 14;
   if (k < 0.6) { const x = -40 * s + (ex - 10 * s + 40 * s) * (k / 0.6); truck(g, x, ey + 4 * s, s * 1.2, '#1f6a2c'); }
+  if (f.own?.centrifuges) {
+    // more night deliveries in crates marked "farm equipment"
+    const k2 = ((t + 7) % 9) / 9;
+    if (k2 < 0.6) truck(g, -40 * s + (ex + 30 * s) * (k2 / 0.6), ey + 10 * s, s, '#1f6a2c');
+    g.fillStyle = '#c8ffcc'; g.font = `600 ${6 * s}px ui-monospace, monospace`; g.fillText('CASCADE B · 1,064 RPS · ONLINE', W * 0.05, H * 0.86);
+  }
+  if (f.own?.bunker) {
+    // a second, newer entrance cut into the rock
+    g.fillStyle = '#06140a'; g.beginPath(); g.arc(W * 0.82, ey, 14 * s, Math.PI, 0); g.fill();
+    g.fillStyle = '#9fe0a8'; g.fillRect(W * 0.82 - 1 * s, ey - 18 * s, 2 * s, 2 * s);
+  }
   if (f.test) {
     // after the test: dust plume over the mountain and a seismic readout
     for (let i = 0; i < 18; i++) {
@@ -216,7 +240,42 @@ function drawIntercept(g, W, H, age, s) {
   }
 }
 
-const DRAW = { border: drawBorder, port: drawPort, site7: drawSite7 };
+function tank(g, x, y, s) {
+  g.fillStyle = '#3e4530'; g.fillRect(x, y - 8 * s, 34 * s, 8 * s);
+  g.fillStyle = '#4b5339'; g.beginPath(); g.moveTo(x + 8 * s, y - 8 * s); g.lineTo(x + 11 * s, y - 14 * s); g.lineTo(x + 24 * s, y - 14 * s); g.lineTo(x + 26 * s, y - 8 * s); g.fill();
+  g.fillRect(x + 24 * s, y - 12.5 * s, 22 * s, 2 * s);
+  g.fillStyle = '#1e2118'; for (let i = 0; i < 5; i++) { g.beginPath(); g.arc(x + 4 * s + i * 6.5 * s, y, 2.6 * s, 0, 7); g.fill(); }
+}
+function drone(g, x, y, s) {
+  g.fillStyle = '#1c2228'; g.fillRect(x - 4 * s, y - 1 * s, 8 * s, 2 * s); g.fillRect(x - 1 * s, y - 3 * s, 2 * s, 6 * s);
+  g.fillStyle = 'rgba(255,90,60,.9)'; if (Math.sin(Date.now() / 200 + x) > 0) g.fillRect(x - 0.6 * s, y - 0.6 * s, 1.2 * s, 1.2 * s);
+}
+
+// Satellite: straight down on Abyssa's side of the border. Troop camps, a road, a scanning reticle.
+export function drawSat(g, W, H, t, f) {
+  const s = Math.min(W, H) / 220, r = rng(21);
+  g.fillStyle = '#6e6a52'; g.fillRect(0, 0, W, H);
+  for (let i = 0; i < 260; i++) { g.fillStyle = `rgba(${r() > 0.5 ? '40,38,28' : '150,140,110'},${0.08 + r() * 0.12})`; g.beginPath(); g.arc(r() * W, r() * H, (4 + r() * 22) * s, 0, 7); g.fill(); }
+  g.strokeStyle = 'rgba(255,90,60,.8)'; g.setLineDash([6 * s, 5 * s]); g.lineWidth = 1.5 * s;
+  g.beginPath(); g.moveTo(0, H * 0.62); g.bezierCurveTo(W * 0.3, H * 0.55, W * 0.6, H * 0.7, W, H * 0.6); g.stroke(); g.setLineDash([]);
+  g.strokeStyle = '#3d3a30'; g.lineWidth = 3 * s; g.beginPath(); g.moveTo(W * 0.2, 0); g.bezierCurveTo(W * 0.35, H * 0.4, W * 0.55, H * 0.6, W * 0.6, H); g.stroke();
+  // camps: fewer if your squad scared them back
+  const camps = f.squad ? [[0.7, 0.18]] : [[0.62, 0.28], [0.3, 0.4], [0.8, 0.12]];
+  for (const [cx, cy] of camps) {
+    for (let i = 0; i < 4; i++) for (let j = 0; j < 3; j++) { g.fillStyle = '#4a4f36'; g.fillRect(W * cx + i * 7 * s, H * cy + j * 6 * s, 5 * s, 3.5 * s); }
+    g.strokeStyle = 'rgba(255,194,71,.9)'; g.lineWidth = 1 * s; g.strokeRect(W * cx - 4 * s, H * cy - 4 * s, 36 * s, 24 * s);
+    g.fillStyle = 'rgba(255,194,71,.95)'; g.font = `600 ${4.5 * s}px JetBrains Mono, monospace`; g.fillText('ABY · MECH INF', W * cx - 4 * s, H * cy - 6 * s);
+  }
+  const k = (t * 0.03) % 1;
+  for (let i = 0; i < 3; i++) { const u = (k + i * 0.03) % 1; g.fillStyle = '#20231a'; g.fillRect(W * (0.2 + u * 0.4) - 2 * s, H * u - 1.5 * s, 4 * s, 3 * s); }
+  const rx = W * 0.5 + Math.sin(t * 0.3) * W * 0.2, ry = H * 0.4 + Math.cos(t * 0.23) * H * 0.15;
+  g.strokeStyle = 'rgba(120,255,170,.8)'; g.lineWidth = 1 * s;
+  g.beginPath(); g.arc(rx, ry, 14 * s, 0, 7); g.moveTo(rx - 22 * s, ry); g.lineTo(rx - 8 * s, ry); g.moveTo(rx + 8 * s, ry); g.lineTo(rx + 22 * s, ry); g.moveTo(rx, ry - 22 * s); g.lineTo(rx, ry - 8 * s); g.moveTo(rx, ry + 8 * s); g.lineTo(rx, ry + 22 * s); g.stroke();
+  g.fillStyle = 'rgba(120,255,170,.9)'; g.font = `600 ${5 * s}px JetBrains Mono, monospace`;
+  g.fillText(`${(15.8 + ry / H * 0.2).toFixed(4)}N ${(38.9 + rx / W * 0.3).toFixed(4)}E · ALT 512 KM`, 8 * s, H - 10 * s);
+}
+
+const DRAW = { border: drawBorder, port: drawPort, site7: drawSite7, sat: drawSat };
 
 // Draw a feed plus its camera overlay (grain, scanlines, label, REC, timestamp).
 export function drawFeed(id, g, W, H, t, flags, feed, small = false) {

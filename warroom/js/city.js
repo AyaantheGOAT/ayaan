@@ -111,7 +111,7 @@ export class CityCam {
     const fig = new THREE.Mesh(new THREE.CapsuleGeometry(0.8, 2.6, 6, 12), bronze); fig.position.y = 5.2; statue.add(fig);
     const fh = new THREE.Mesh(new THREE.SphereGeometry(0.6, 14, 10), bronze); fh.position.y = 7.4; statue.add(fh);
     const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.25, 2, 4, 8), bronze); arm.position.set(1, 6.6, 0); arm.rotation.z = -1.1; statue.add(arm);
-    this.statue = statue;
+    this.statue = statue; this.bronze = bronze;
 
     // billboard on the east side, facing the camera
     this.bbCanvas = document.createElement('canvas'); this.bbCanvas.width = 640; this.bbCanvas.height = 280;
@@ -200,6 +200,14 @@ export class CityCam {
   }
 
   setLambo(visible) { this.lambo.visible = visible; }
+
+  setStatueGold(on) {
+    if (this.statueGold === on) return;
+    this.statueGold = on;
+    this.bronze.color.set(on ? 0xffc247 : 0x8a6a3a);
+    this.bronze.roughness = on ? 0.2 : 0.4;
+    this.bronze.emissive?.set(on ? 0x4a3200 : 0x000000);
+  }
 
   render(dt) {
     this.t += dt;

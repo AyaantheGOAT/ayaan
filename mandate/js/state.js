@@ -1,4 +1,5 @@
 // Game state for the president's phone: Mandate balance, requests, world flags.
+import { ITEMS } from './shop.js';
 // Saved in this browser only (localStorage).
 
 const KEY = 'arma.v1';
@@ -142,7 +143,7 @@ function fresh() {
   return {
     mandate: 40, skimmed: 0, tx: [{ t: now, label: 'Starting budget', amount: 40 }],
     flags: {}, arrived: {}, pending: SCHEDULE.map(([id, s]) => ({ id, at: now + s * 1000 })), inbox: [], done: {},
-    chirp: [], news: [], voice: true, kind: 'pushup', days: [], today: { day: '', earned: 0 },
+    chirp: [], news: [], voice: true, kind: 'pushup', days: [], today: { day: '', earned: 0 }, owned: {}, offshore: 0,
   };
 }
 
@@ -194,8 +195,21 @@ export function earnRoom() {
 export function recordEarn(n) { earnRoom(); state.today.earned += n; save(); }
 
 export function addSkim(amount) {
+  // with an offshore account, the skim lands with you instead of Daro (you just can't spend it)
+  if (state.owned.offshore) { state.offshore = Math.round((state.offshore + amount) * 10) / 10; save(); return; }
   state.skimmed = Math.round((state.skimmed + amount) * 10) / 10;
   save();
+}
+
+// Buy a shop item with Mandate. Returns false if you can't afford it.
+export function buy(id) {
+  const it = ITEMS[id];
+  if (state.owned[id] || state.mandate < it.price) return false;
+  addMandate(-it.price, `${it.name} · ${it.seller}`);
+  state.owned[id] = Date.now();
+  if (it.chirp) state.chirp.unshift({ t: Date.now(), text: it.chirp });
+  save();
+  return true;
 }
 
 // Apply a chosen option (payment already handled by the caller).
@@ -213,7 +227,7 @@ export function resolve(id, option) {
 // How the country feels, derived from what you've done (never shown as a number).
 export function mood() {
   const f = state.flags;
-  const unrest = (f.leak ? 2 : 0) + (f.blackout ? 2 : 0) + (f.sonJet ? 1 : 0) + (f.cousin && !f.daroAudited ? 1 : 0) + (f.airspace ? 1 : 0) - (f.power ? 1 : 0) - (f.stadium ? 2 : 0);
+  const unrest = (f.leak ? 2 : 0) + (f.blackout ? 2 : 0) + (f.sonJet ? 1 : 0) + (f.cousin && !f.daroAudited ? 1 : 0) + (f.airspace ? 1 : 0) + Object.keys(state.owned).reduce((a, id) => a + (ITEMS[id]?.unrest ?? 0), 0) - (f.power ? 1 : 0) - (f.stadium ? 2 : 0);
   return unrest >= 2 ? 'tense' : 'calm';
 }
 
@@ -242,6 +256,9 @@ export function headlines() {
   if (f.scrambled) { ant.push('Arma Air Force chases intruder out of national skies'); gnn.push('Arma scrambles jet as Abyssa probes airspace'); }
   if (f.airspace) { gnn.push('Abyssan fighter overflies Arma city unopposed'); }
   if (f.cousin && !f.daroAudited) { gnn.push('Highway contract goes to minister’s relative'); }
+  for (const id of Object.keys(state.owned)) { const n = ITEMS[id]?.news; if (n) { ant.unshift(n[0]); gnn.unshift(n[1]); } }
+  if (state.owned.lambo) gnn.unshift('Arma president seen with gold supercar');
+  if (state.owned.yacht) gnn.unshift('68-metre yacht “Sovereign” docks in Arma’s main port');
   ant.push('Harvest best in living memory, ministry says', 'Arma national team wins friendly 1–0');
   gnn.push('Arma: quiet Red Sea state draws naval interest', 'Analysts question Arma road budget figures');
   return { ant, gnn };

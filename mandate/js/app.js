@@ -1,10 +1,14 @@
 // The president's phone: home screen, requests, pay-with-reps, apps.
-import { state, save, reset, tick, resolve, addMandate, addSkim, mood, chirpFeed, headlines, streak, localDay, earnRoom, recordEarn, DAILY_CAP,
+import { state, save, reset, tick, resolve, addMandate, addSkim, mood, chirpFeed, headlines, streak, localDay, earnRoom, recordEarn, DAILY_CAP, buy,
   REQUESTS, PEOPLE, EXERCISE, RATE, repsFor } from './state.js';
 import { EXERCISES } from '../counter.js';
 import { runSession, runChain, modelReady } from './train.js';
 import { LiveCity, FEEDS, drawFeed } from './cams.js';
 import { sound, buzz } from './sound.js';
+import { ITEMS, CATS, todayStock, untilMidnight } from './shop.js';
+
+// flags plus what you own, for the drawn camera feeds
+const world = () => ({ ...state.flags, own: state.owned });
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -40,7 +44,7 @@ function applyWorld() {
   const pill = $('moodPill');
   pill.textContent = m === 'tense' ? 'Unrest in Adara' : 'All quiet';
   pill.className = 'pill ' + m;
-  live?.apply(state.flags, m);
+  live?.apply(state.flags, m, state.owned);
 }
 
 let chirpI = 0;
@@ -65,6 +69,17 @@ function renderRequests() {
   const id = [...inbox].sort((a, b) => (REQUESTS[b].payload ? 2 : REQUESTS[b].event ? 1 : 0) - (REQUESTS[a].payload ? 2 : REQUESTS[a].event ? 1 : 0))[0];
   box.innerHTML = cardHTML(id) + (inbox.length > 1 ? `<div class="more">+${inbox.length - 1} more waiting</div>` : '');
   if (REQUESTS[id].payload) wirePayload(id);
+}
+
+// With ArmaGPT bought, every request comes with an opinion.
+function advice(id) {
+  if (!state.owned.armagpt) return '';
+  const r = REQUESTS[id];
+  const h = [...id].reduce((a, c) => a + c.charCodeAt(0), 0);
+  const pick = r.options[h % r.options.length];
+  const odds = 55 + (h % 40);
+  const why = pick.cost ? 'the cost pays for itself in loyalty' : pick.gain ? 'money now, questions later' : pick.set ? 'it changes the board in your favour' : 'doing nothing is also a move';
+  return `<p class="advice"><b>ArmaGPT</b> · ${esc(pick.label)} (${odds}% confident): ${why}.</p>`;
 }
 
 function cardHTML(id) {
@@ -92,7 +107,7 @@ function cardHTML(id) {
   return `<article class="req ${r.event ? 'event' : ''}" data-id="${id}">
     <div class="req-head"><span class="avatar" style="background:${p.color}">${p.initials}</span><div><b>${esc(p.name)}</b> <span>${esc(p.role)}</span></div>${r.event ? '<span class="live">LIVE</span>' : ''}</div>
     <p>${esc(r.text)}</p>
-    <div class="choices">${opts}</div>
+    <div class="choices">${opts}</div>${advice(id)}
   </article>`;
 }
 
@@ -142,7 +157,7 @@ function openSheet(id, o) {
   sheetCtx = { id, o };
   $('sheetFrom').textContent = `${PEOPLE[r.from].name} · ${ex.theme}`;
   $('sheetTitle').textContent = o.label;
-  $('sheetCost').textContent = `Costs ${o.cost} Mandate.`;
+  $('sheetCost').textContent = `Costs ${o.cost} Mandate, or pay in reps and keep your Mandate for the Shop.`;
   $('payReps').innerHTML = `Confirm with ${reps} ${ex.verb}`;
   $('payReps').className = 'cta gold';
   const enough = state.mandate >= o.cost;
@@ -165,7 +180,7 @@ async function payWithReps(id, o) {
   const res = await runSession({ kind: o.ex, target: reps, mode: 'pay', title: o.label, sub: `${PEOPLE[r.from].name} · ${ex.theme}` });
   if (!res.completed) { toast('Not authorized'); return; }
   markTrainedToday();
-  apply(id, o, `${o.label} · paid with ${reps} ${ex.verb}`);
+  apply(id, { ...o, toast: `${o.toast ?? o.label} · paid in reps, Mandate kept` }, `${o.label} · paid with ${reps} ${ex.verb}`);
 }
 
 // ── lock → load → launch ──
@@ -177,7 +192,7 @@ async function scramble(id, o) {
   // how clean your form was decides how well it goes
   const scores = res.results.map((x) => x.summary.kind === 'plank' ? Math.min(100, (x.summary.held / Math.max(1, x.summary.total)) * 100) : x.summary.avg);
   const form = scores.reduce((a, b) => a + b, 0) / scores.length;
-  const out = o.outcomes[form >= 75 ? 'clean' : 'rough'];
+  const out = o.outcomes[form >= (state.owned.jet2 ? 55 : 75) ? 'clean' : 'rough'];
   state.flags.jetAt = Date.now();
   const total = o.chain.map((s) => `${s.n}${s.ex === 'plank' ? 's plank' : ' ' + EXERCISE[s.ex].verb}`).join(', ');
   apply(id, { ...o, ...out }, `${o.label} · ${total}`);
@@ -235,6 +250,7 @@ function open(name) {
   if (name === 'news') renderNews();
   if (name === 'train') renderTrain();
   if (name === 'cams') renderCams();
+  if (name === 'shop') renderShop();
 }
 function close() { openPanel = null; for (const p of document.querySelectorAll('.panel')) p.classList.remove('on'); }
 for (const b of document.querySelectorAll('[data-open]')) b.addEventListener('click', () => open(b.dataset.open));
@@ -247,6 +263,8 @@ function renderBank() {
   const week = Date.now() - 7 * 864e5;
   const earned = state.tx.filter((t) => t.t > week && t.amount > 0).reduce((a, t) => a + t.amount, 0);
   $('bankWeek').textContent = `+${fmt(earned)} this week · ${streak()} day streak`;
+  $('offshoreCard').innerHTML = state.owned.offshore ? `<b>Offshore account · ${fmt(state.offshore)} M</b><span>Skim from sloppy reps lands here now. Can’t be spent at home. Just in case.</span>` : '<b>Offshore account</b><span>Not opened. Some presidents keep one, just in case.</span>';
+  $('offshoreCard').classList.toggle('locked', !state.owned.offshore);
   $('skimCard').innerHTML = state.skimmed > 0
     ? `<b>${fmt(state.skimmed)} Mandate skimmed</b><span>Sloppy reps lose half to corrupt officials. Minister Daro’s villa got a new pool.</span>`
     : '<b>Nothing skimmed yet</b><span>Keep your form clean and every rep reaches the treasury.</span>';
@@ -308,7 +326,7 @@ $('trainStart').addEventListener('click', async () => {
 // Cams
 const tiles = [];
 function renderCams() {
-  $('camGrid').innerHTML = FEEDS.map((f) => `<button class="tile" data-feed="${f.id}"><canvas></canvas><em class="${f.secret ? 'secret' : ''}">${f.cam}${f.secret ? ' · HIDDEN' : ''}</em><i class="rec"></i><span>${esc(f.name)}</span></button>`).join('');
+  $('camGrid').innerHTML = FEEDS.filter((f) => !f.needs || state.owned[f.needs]).map((f) => `<button class="tile" data-feed="${f.id}"><canvas></canvas><em class="${f.secret ? 'secret' : ''}">${f.cam}${f.secret ? ' · HIDDEN' : ''}</em><i class="rec"></i><span>${esc(f.name)}</span></button>`).join('');
   tiles.length = 0;
   for (const el of document.querySelectorAll('.tile')) {
     const c = el.querySelector('canvas'); const r = el.getBoundingClientRect();
@@ -319,10 +337,11 @@ function renderCams() {
 $('camGrid').addEventListener('click', (e) => { const t = e.target.closest('.tile'); if (t) openViewer(t.dataset.feed); });
 
 const NOTES = {
-  adara: () => state.flags.daroAudited ? 'The gold car outside the ministry is gone.' : 'That gold car outside the ministry belongs to Minister Daro.',
+  adara: () => state.owned.statue && state.owned.lambo ? 'Gold statue, gold car. The plaza has never looked so expensive.' : state.owned.lambo ? 'That gold car outside the palace is yours.' : state.owned.statue ? 'The statue shines gold over the plaza.' : state.flags.daroAudited ? 'The gold car outside the ministry is gone.' : 'That gold car outside the ministry belongs to Minister Daro.',
   border: () => state.flags.jetAt && Date.now() - state.flags.jetAt < 90000 ? 'Your jet, low over the valley. The intruder is already heading home.' : state.flags.squad ? 'Your squad is dug in at the post. Abyssa’s lights across the valley.' : 'One guard and a barrier. Abyssa’s lights across the valley.',
-  port: () => state.flags.pier ? 'A foreign warship at your north pier. Paid in full.' : 'Cargo and cranes. The north pier sits empty.',
-  site7: () => state.flags.test ? 'Seismic sensors are still settling.' : 'Trucks in, trucks out. Nobody outside this phone knows what is inside.',
+  port: () => state.owned.yacht ? 'Sovereign at the quay. Somebody is already filming it from the ferry.' : state.flags.pier ? 'A foreign warship at your north pier. Paid in full.' : 'Cargo and cranes. The north pier sits empty.',
+  sat: () => state.flags.squad ? 'One camp left on their side. Your squad pushed the rest back.' : 'Three Abyssan camps within 20 km of the line.',
+  site7: () => state.owned.centrifuges ? 'Crates marked “farm equipment” every night now.' : state.flags.test ? 'Seismic sensors are still settling.' : 'Trucks in, trucks out. Nobody outside this phone knows what is inside.',
 };
 let viewing = null;
 function openViewer(id) {
@@ -336,6 +355,92 @@ function openViewer(id) {
   c.width = Math.round(innerWidth * dpr); c.height = Math.round(innerHeight * dpr);
 }
 $('viewerClose').addEventListener('click', () => { viewing = null; $('viewer').classList.remove('on'); document.body.classList.remove('viewing'); });
+
+// ── shop ──
+const catStyle = (id) => `--a:${CATS[ITEMS[id].cat].a};--b:${CATS[ITEMS[id].cat].b}`;
+function renderShop() {
+  $('shopBal').textContent = fmt(state.mandate);
+  $('restock').textContent = `New stock in ${untilMidnight()}`;
+  const stock = todayStock(localDay(), state.owned, state.flags);
+  $('shopToday').innerHTML = stock.length ? stock.map((id, i) => {
+    const it = ITEMS[id], short = state.mandate < it.price;
+    return `<button class="item ${i === 0 ? 'featured' : ''}" data-item="${id}" style="${catStyle(id)}">
+      <svg viewBox="0 0 64 64">${it.art}</svg>
+      <div>${i === 0 ? '<span class="tag">FEATURED TODAY</span>' : ''}<b>${esc(it.name)}</b><span class="seller">${esc(it.seller)}</span><br>
+      <span class="price ${short ? 'short' : ''}"><span class="coin">M</span>${it.price}${short ? ` · need ${fmt(it.price - state.mandate)} more` : ''}</span></div>
+      <span class="cat">${CATS[it.cat].name}</span>
+    </button>`;
+  }).join('') : '<div class="shop-empty">Sold out. You own everything on offer. New stock tomorrow.</div>';
+  const owned = Object.keys(state.owned).filter((id) => ITEMS[id]);
+  $('ownedHead').hidden = !owned.length;
+  $('shopOwned').innerHTML = owned.map((id) => `<div class="own" style="${catStyle(id)}"><svg viewBox="0 0 64 64">${ITEMS[id].art}</svg>${esc(ITEMS[id].name)}</div>`).join('');
+}
+$('shopToday').addEventListener('click', (e) => { const b = e.target.closest('[data-item]'); if (b) openItem(b.dataset.item); });
+
+// where to go look at what you bought
+const ITEM_CAM = { lambo: 'adara', statue: 'adara', solar: 'adara', yacht: 'port', drones: 'border', tank: 'border', satellite: 'sat', centrifuges: 'site7', bunker: 'site7' };
+let itemId = null;
+function openItem(id) {
+  sound.tap();
+  const it = ITEMS[id]; itemId = id;
+  $('itemArt').setAttribute('style', catStyle(id)); $('itemArt').className = 'item-art';
+  $('itemArt').innerHTML = `<svg viewBox="0 0 64 64">${it.art}</svg>`;
+  $('itemSeller').textContent = `${it.seller} · ${CATS[it.cat].name}`;
+  $('itemName').textContent = it.name;
+  $('itemLine').textContent = it.line;
+  $('itemShows').textContent = it.shows;
+  $('itemDm').hidden = true;
+  const short = state.mandate < it.price;
+  $('buyLabel').innerHTML = short ? `Need ${fmt(it.price - state.mandate)} more Mandate` : `Hold to buy · ${it.price} M`;
+  $('buyBtn').disabled = short; $('buyBtn').dataset.state = 'ready';
+  $('buyFill').style.width = '0';
+  $('itemCancel').textContent = 'Not now';
+  $('itemWrap').hidden = false;
+}
+function closeItem() { $('itemWrap').hidden = true; itemId = null; }
+$('itemCancel').addEventListener('click', closeItem);
+$('itemWrap').addEventListener('click', (e) => { if (e.target === $('itemWrap')) closeItem(); });
+
+// hold to buy: a short, satisfying press with ticks that speed up
+{
+  const btn = $('buyBtn'), HOLD = 900;
+  let start = 0, raf = 0, lastPulse = 0;
+  const frame = (now) => {
+    const p = Math.min(1, (now - start) / HOLD);
+    $('buyFill').style.width = (p * 100) + '%';
+    if (now - lastPulse > 160 - p * 110) { lastPulse = now; buzz(10 + Math.round(p * 20)); sound.charge(p * 0.6); }
+    if (p >= 1) { start = 0; return purchase(); }
+    raf = requestAnimationFrame(frame);
+  };
+  btn.addEventListener('pointerdown', (e) => {
+    if (btn.disabled) return;
+    if (btn.dataset.state === 'done') return;
+    e.preventDefault(); sound.init(); start = performance.now(); lastPulse = 0; raf = requestAnimationFrame(frame);
+  });
+  const up = () => { if (!start) return; cancelAnimationFrame(raf); start = 0; $('buyFill').style.width = '0'; };
+  for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) btn.addEventListener(ev, up);
+  btn.addEventListener('contextmenu', (e) => e.preventDefault());
+  btn.addEventListener('click', () => {
+    // ignore the click that comes from letting go of the hold that just bought it
+    if (btn.dataset.state !== 'done' || performance.now() - boughtAt < 700) return;
+    const cam = ITEM_CAM[itemId]; closeItem();
+    if (cam) { open('cams'); openViewer(cam); } else close();
+  });
+}
+let boughtAt = 0;
+function purchase() {
+  const id = itemId, it = ITEMS[id];
+  if (!buy(id)) return;
+  boughtAt = performance.now();
+  sound.authorized(); sound.coin(); buzz([40, 60, 140]);
+  renderBalance(true); applyWorld(); renderShop();
+  $('itemArt').classList.add('bought');
+  $('buyFill').style.width = '0';
+  $('buyBtn').dataset.state = 'done';
+  $('buyLabel').textContent = ITEM_CAM[id] ? 'See it on camera' : 'Done';
+  $('itemCancel').textContent = 'Back to the shop';
+  setTimeout(() => { if (itemId !== id) return; $('itemDm').textContent = `${it.seller}: ${it.dm}`; $('itemDm').hidden = false; sound.message(); }, 600);
+}
 
 // ── clock ──
 let last = performance.now(), tAcc = 0, feedT = 0;
@@ -360,12 +465,12 @@ function frame(now) {
   if (openPanel === 'cams' && !viewing) {
     for (const t of tiles) {
       if (t.id === 'adara') { t.g.drawImage(live.canvas, 0, 0, t.canvas.width, t.canvas.height); continue; }
-      drawFeed(t.id, t.g, t.canvas.width, t.canvas.height, feedT, state.flags, FEEDS.find((f) => f.id === t.id), true);
+      drawFeed(t.id, t.g, t.canvas.width, t.canvas.height, feedT, world(), FEEDS.find((f) => f.id === t.id), true);
     }
   }
   if (viewing && viewing !== 'adara') {
     const c = $('viewCanvas');
-    drawFeed(viewing, c.getContext('2d'), c.width, c.height, feedT, state.flags, FEEDS.find((f) => f.id === viewing));
+    drawFeed(viewing, c.getContext('2d'), c.width, c.height, feedT, world(), FEEDS.find((f) => f.id === viewing));
   }
   requestAnimationFrame(frame);
 }
@@ -376,4 +481,4 @@ applyWorld();
 nextChirp();
 renderRequests();
 requestAnimationFrame(frame);
-window.__arma = { state, tick, renderRequests, open, openViewer }; // for poking at it from the console
+window.__arma = { state, tick, renderRequests, open, openViewer, openItem }; // for poking at it from the console
