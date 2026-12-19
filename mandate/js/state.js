@@ -12,6 +12,16 @@ export const EXERCISE = {
 };
 export const repsFor = (cost, ex) => Math.ceil(cost / RATE[ex]);
 
+// Training earns Mandate up to a daily cap. Reps past it still count for the streak.
+export const DAILY_CAP = 120;
+
+// The one chain every weapon uses: hold still to lock, lift to load, push to launch.
+export const SCRAMBLE = [
+  { ex: 'plank', n: 20, step: 'Lock', label: 'Radar lock', line: 'Hold steady. Radar is locking on.', done: 'Locked' },
+  { ex: 'squat', n: 10, step: 'Load', line: 'Ground crew is loading the jet.', done: 'Loaded' },
+  { ex: 'pushup', n: 10, step: 'Launch', line: 'Full thrust. Get her in the air.', done: 'Airborne' },
+];
+
 export const PEOPLE = {
   okbai: { name: 'General Okbai', role: 'Army', color: '#6b7a4a', initials: 'GO' },
   daro: { name: 'Minister Daro', role: 'Roads', color: '#c99a2e', initials: 'MD' },
@@ -102,6 +112,19 @@ export const REQUESTS = {
     ],
     missed: { label: 'Window closed', reply: 'Satellites are back overhead. Window closed.' },
   },
+  scramble: {
+    from: 'okbai', event: true, window: 600,
+    text: 'An Abyssan fighter jet just crossed into our airspace over Kerra. Scramble our jet?',
+    options: [
+      { label: 'Scramble', chain: SCRAMBLE, set: ['scrambled'], cam: 'border',
+        outcomes: {
+          clean: { reply: 'Textbook. Our pilot was on his tail in 90 seconds. He turned back. 🫡', toast: 'Intruder chased out', chirp: 'ARMA JET just chased a foreign plane out over Kerra!!! The sound!!! ✈️' },
+          rough: { reply: 'Slow off the ground, but we got there. He turned back.', toast: 'Intruder turned back', chirp: 'Foreign jet over Kerra, then ours showed up eventually 😅' },
+        } },
+      { label: 'Let it pass', set: ['airspace'], reply: 'It circled Kerra twice and left. People filmed it.', chirp: 'Foreign jet over Kerra and our air force did NOTHING??' },
+    ],
+    missed: { label: 'Too late', set: ['airspace'], reply: 'It circled Kerra and left before we decided.', chirp: 'Foreign jet over Kerra and our air force did NOTHING??' },
+  },
   daroJet: {
     from: 'daro', text: 'I bought a small jet. For ministry business. Very small.',
     options: [
@@ -112,20 +135,28 @@ export const REQUESTS = {
 };
 
 // Requests that arrive on their own over time (seconds after first launch).
-const SCHEDULE = [['border', 0], ['highway', 0], ['son', 0], ['power', 40], ['cyber', 100], ['pier', 160], ['blackmail', 240], ['payload', 200]];
+const SCHEDULE = [['border', 0], ['highway', 0], ['son', 0], ['power', 40], ['cyber', 100], ['pier', 160], ['blackmail', 240], ['payload', 200], ['scramble', 130]];
 
 function fresh() {
   const now = Date.now();
   return {
     mandate: 40, skimmed: 0, tx: [{ t: now, label: 'Starting budget', amount: 40 }],
     flags: {}, arrived: {}, pending: SCHEDULE.map(([id, s]) => ({ id, at: now + s * 1000 })), inbox: [], done: {},
-    chirp: [], news: [], voice: true, kind: 'pushup', days: [],
+    chirp: [], news: [], voice: true, kind: 'pushup', days: [], today: { day: '', earned: 0 },
   };
 }
 
 export const state = load();
 function load() {
-  try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && s.pending) return { ...fresh(), ...s }; } catch {}
+  try {
+    const s = JSON.parse(localStorage.getItem(KEY));
+    if (s && s.pending) {
+      const st = { ...fresh(), ...s };
+      // saves from before a request existed still get it
+      for (const [id, sec] of SCHEDULE) if (!st.done[id] && !st.inbox.includes(id) && !st.pending.some((p) => p.id === id)) st.pending.push({ id, at: Date.now() + sec * 1000 });
+      return st;
+    }
+  } catch {}
   return fresh();
 }
 export function save() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch {} }
@@ -155,6 +186,13 @@ export function addMandate(amount, label) {
   save();
 }
 
+// How much training can still earn today.
+export function earnRoom() {
+  if (state.today?.day !== localDay()) state.today = { day: localDay(), earned: 0 };
+  return Math.max(0, DAILY_CAP - state.today.earned);
+}
+export function recordEarn(n) { earnRoom(); state.today.earned += n; save(); }
+
 export function addSkim(amount) {
   state.skimmed = Math.round((state.skimmed + amount) * 10) / 10;
   save();
@@ -175,7 +213,7 @@ export function resolve(id, option) {
 // How the country feels, derived from what you've done (never shown as a number).
 export function mood() {
   const f = state.flags;
-  const unrest = (f.leak ? 2 : 0) + (f.blackout ? 2 : 0) + (f.sonJet ? 1 : 0) + (f.cousin && !f.daroAudited ? 1 : 0) - (f.power ? 1 : 0) - (f.stadium ? 2 : 0);
+  const unrest = (f.leak ? 2 : 0) + (f.blackout ? 2 : 0) + (f.sonJet ? 1 : 0) + (f.cousin && !f.daroAudited ? 1 : 0) + (f.airspace ? 1 : 0) - (f.power ? 1 : 0) - (f.stadium ? 2 : 0);
   return unrest >= 2 ? 'tense' : 'calm';
 }
 
@@ -201,6 +239,8 @@ export function headlines() {
   if (f.stadium) { ant.push('Arma to build national stadium'); gnn.push('Arma bets big on football'); }
   if (f.test) { ant.push('Arma scientists complete successful mountain test'); gnn.push('Seismic event in northern Arma; experts suspect weapons test'); }
   if (f.daroAudited) { ant.push('President leads fight against corruption'); gnn.push('Roads minister’s jet seized in Arma audit'); }
+  if (f.scrambled) { ant.push('Arma Air Force chases intruder out of national skies'); gnn.push('Arma scrambles jet as Abyssa probes airspace'); }
+  if (f.airspace) { gnn.push('Abyssan fighter overflies Arma city unopposed'); }
   if (f.cousin && !f.daroAudited) { gnn.push('Highway contract goes to minister’s relative'); }
   ant.push('Harvest best in living memory, ministry says', 'Arma national team wins friendly 1–0');
   gnn.push('Arma: quiet Red Sea state draws naval interest', 'Analysts question Arma road budget figures');

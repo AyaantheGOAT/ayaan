@@ -35,6 +35,17 @@ export const sound = {
     g.gain.value = 0.9; src.connect(lp).connect(g).connect(c.destination); src.start();
     this.tone(45, 2, 'sine', 0.6, 0.5);
   },
+  jet() {
+    if (!this.ctx) return;
+    const c = this.ctx, len = c.sampleRate * 3, buf = c.createBuffer(1, len, c.sampleRate), d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+    const src = c.createBufferSource(), bp = c.createBiquadFilter(), g = c.createGain(), t = c.currentTime;
+    src.buffer = buf; bp.type = 'bandpass'; bp.Q.value = 0.8;
+    bp.frequency.setValueAtTime(300, t); bp.frequency.exponentialRampToValueAtTime(2400, t + 1.3); bp.frequency.exponentialRampToValueAtTime(200, t + 3);
+    g.gain.setValueAtTime(0.001, t); g.gain.exponentialRampToValueAtTime(0.8, t + 1.3); g.gain.exponentialRampToValueAtTime(0.001, t + 3);
+    src.connect(bp).connect(g).connect(c.destination); src.start();
+    this.tone(90, 2.6, 'sawtooth', 0.08, 0.6);
+  },
   message() { this.tone(1200, 0.06, 'sine', 0.1); this.tone(1600, 0.08, 'sine', 0.08, 1, 0.07); },
 };
 

@@ -95,6 +95,7 @@ export function drawBorder(g, W, H, t, f) {
     truck(g, W * 0.12, H * 0.8, s * 1.4); truck(g, W * 0.3, H * 0.86, s * 1.6); truck(g, W * 0.68, H * 0.9, s * 1.8);
     for (let i = 0; i < 6; i++) person(g, W * (0.4 + 0.05 * i) + Math.sin(t * 0.7 + i * 2) * 8 * s, H * 0.76 + (i % 2) * 6 * s, s * 1.3);
   } else person(g, px - 6 * s, py, s * 1.2);
+  if (f.jetAt) drawIntercept(g, W, H, (Date.now() - f.jetAt) / 1000, s);
   // drifting dust
   g.fillStyle = 'rgba(230,200,160,0.25)';
   for (let i = 0; i < 30; i++) { const x = ((i * 97 + t * 12) % W), y = H * 0.62 + ((i * 53) % (H * 0.38)); g.fillRect(x, y, 1.5 * s, 1.5 * s); }
@@ -180,6 +181,38 @@ export function drawSite7(g, W, H, t, f) {
     const dx = W / 2 + Math.cos(t * 0.5) * W * 0.3, dy = H * 0.15 + Math.sin(t * 0.5) * H * 0.05;
     if (Math.floor(t * 2) % 2) { g.fillStyle = '#ff5a3c'; g.beginPath(); g.arc(dx, dy, 2.5 * s, 0, 7); g.fill(); }
     g.fillStyle = '#ff8a70'; g.font = `600 ${7 * s}px ui-monospace, monospace`; g.fillText('UNKNOWN AIRCRAFT', dx + 6 * s, dy + 3);
+  }
+}
+
+// A fighter in side view: nose points along +x before flipping.
+function fighter(g, x, y, s, dir, color) {
+  g.save(); g.translate(x, y); g.scale(dir * s, s);
+  g.fillStyle = color;
+  g.beginPath(); g.moveTo(14, 0); g.lineTo(4, -1.6); g.lineTo(-2, -1.6); g.lineTo(-7, -6); g.lineTo(-10, -6); g.lineTo(-8, -1.4); g.lineTo(-12, -1); g.lineTo(-12, 1.4); g.lineTo(4, 1.8); g.closePath(); g.fill();
+  g.beginPath(); g.moveTo(2, 0.5); g.lineTo(-6, 5); g.lineTo(-9, 5); g.lineTo(-5, 0.5); g.fill();
+  g.fillStyle = 'rgba(255,180,90,0.9)'; g.fillRect(-14.5, -0.8, 2.5, 1.6);   // afterburner
+  g.restore();
+}
+
+// The scramble you paid for: your jet climbs out, the intruder turns for home, contrails linger.
+function drawIntercept(g, W, H, age, s) {
+  if (age > 600) return;
+  const fade = Math.max(0, 1 - age / 600);
+  const loop = age < 90 ? (age % 12) / 12 : 1;          // replays for the first 90 s, then just the trails
+  const sky = H * 0.22;
+  // intruder: comes in from the right, banks and runs back east
+  const ix = loop < 0.45 ? W * (1.05 - loop * 1.1) : W * (0.555 + (loop - 0.45) * 1.4);
+  const iy = sky - Math.sin(Math.min(1, loop / 0.6) * Math.PI) * H * 0.05;
+  // yours: climbs from the left a beat later and chases
+  const ox = W * (-0.1 + Math.max(0, loop - 0.15) * 1.35), oy = sky + H * 0.12 - Math.min(1, loop * 1.6) * H * 0.1;
+  g.lineCap = 'round';
+  g.strokeStyle = `rgba(255,255,255,${0.35 * fade})`; g.lineWidth = 2.2 * s;
+  g.beginPath(); g.moveTo(-W * 0.1, sky + H * 0.14); g.quadraticCurveTo(W * 0.3, sky + H * 0.03, Math.min(ox, W * 1.1), oy); g.stroke();
+  g.strokeStyle = `rgba(255,220,200,${0.22 * fade})`; g.lineWidth = 1.6 * s;
+  g.beginPath(); g.moveTo(W * 1.1, sky); g.quadraticCurveTo(W * 0.62, sky - H * 0.06, W * 0.56, sky - H * 0.03); g.quadraticCurveTo(W * 0.6, sky + H * 0.01, Math.max(ix, W * 0.56), iy); g.stroke();
+  if (loop < 1) {
+    fighter(g, ix, iy, s * 0.9, loop < 0.45 ? -1 : 1, '#3a2a2a');
+    if (ox > -W * 0.05) fighter(g, ox, oy, s * 1.1, 1, '#2b3540');
   }
 }
 

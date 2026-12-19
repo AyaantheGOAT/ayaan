@@ -1,8 +1,8 @@
 // The president's phone: home screen, requests, pay-with-reps, apps.
-import { state, save, reset, tick, resolve, addMandate, addSkim, mood, chirpFeed, headlines, streak, localDay,
+import { state, save, reset, tick, resolve, addMandate, addSkim, mood, chirpFeed, headlines, streak, localDay, earnRoom, recordEarn, DAILY_CAP,
   REQUESTS, PEOPLE, EXERCISE, RATE, repsFor } from './state.js';
 import { EXERCISES } from '../counter.js';
-import { runSession, modelReady } from './train.js';
+import { runSession, runChain, modelReady } from './train.js';
 import { LiveCity, FEEDS, drawFeed } from './cams.js';
 import { sound, buzz } from './sound.js';
 
@@ -84,7 +84,8 @@ function cardHTML(id) {
   }
   const opts = r.options.map((o, i) => {
     let tag = '';
-    if (o.cost) tag = `<span class="cost"><span class="coin" style="width:16px;height:16px;font-size:9px">M</span>${o.cost}</span>`;
+    if (o.chain) tag = `<span class="cost chain-tag">${o.chain.map((s) => s.step).join(' · ')}</span>`;
+    else if (o.cost) tag = `<span class="cost"><span class="coin" style="width:16px;height:16px;font-size:9px">M</span>${o.cost}</span>`;
     else if (o.gain) tag = `<span class="cost gain">+${o.gain}</span>`;
     return `<button class="choice ${i === 0 ? 'primary' : ''}" data-choice="${i}">${esc(o.label)}${tag}</button>`;
   }).join('');
@@ -104,6 +105,7 @@ $('requests').addEventListener('click', (e) => {
 });
 
 function choose(id, o) {
+  if (o.chain) return scramble(id, o);
   if (!o.cost) return apply(id, o);
   if (o.payOnly) return payWithReps(id, o);
   openSheet(id, o);
@@ -164,6 +166,23 @@ async function payWithReps(id, o) {
   if (!res.completed) { toast('Not authorized'); return; }
   markTrainedToday();
   apply(id, o, `${o.label} · paid with ${reps} ${ex.verb}`);
+}
+
+// ── lock → load → launch ──
+async function scramble(id, o) {
+  const r = REQUESTS[id];
+  const res = await runChain({ steps: o.chain, title: o.label });
+  if (!res.completed) { toast('Scramble called off'); return; }
+  markTrainedToday();
+  // how clean your form was decides how well it goes
+  const scores = res.results.map((x) => x.summary.kind === 'plank' ? Math.min(100, (x.summary.held / Math.max(1, x.summary.total)) * 100) : x.summary.avg);
+  const form = scores.reduce((a, b) => a + b, 0) / scores.length;
+  const out = o.outcomes[form >= 75 ? 'clean' : 'rough'];
+  state.flags.jetAt = Date.now();
+  const total = o.chain.map((s) => `${s.n}${s.ex === 'plank' ? 's plank' : ' ' + EXERCISE[s.ex].verb}`).join(', ');
+  apply(id, { ...o, ...out }, `${o.label} · ${total}`);
+  sound.jet(); buzz([60, 40, 60, 40, 300]);
+  setTimeout(() => { if (!document.body.classList.contains('in-session')) { open('cams'); openViewer('border'); } }, 3200);
 }
 
 // ── the big red button ──
@@ -257,7 +276,8 @@ function renderTrain() {
     `<button class="pick" role="radio" data-k="${k}" aria-checked="${k === state.kind}"><div><b>${e.name}</b><span>${e.theme}</span></div><span class="rate">${RATE[k]} M / ${k === 'plank' ? 'sec' : 'rep'}</span></button>`).join('');
   $('viewTip').textContent = EXERCISES[state.kind].view;
   const s = streak();
-  $('streakNote').textContent = s ? `${s} day streak` : '';
+  const room = earnRoom();
+  $('streakNote').textContent = (room ? `${room} of ${DAILY_CAP} Mandate left to earn today` : 'Daily cap reached · training still keeps your streak') + (s ? ` · ${s} day streak` : '');
 }
 $('picker').addEventListener('click', (e) => {
   const b = e.target.closest('.pick'); if (!b) return;
@@ -269,15 +289,18 @@ function markTrainedToday() { const d = localDay(); if (!state.days.includes(d))
 
 $('trainStart').addEventListener('click', async () => {
   const kind = state.kind, ex = EXERCISE[kind];
-  const res = await runSession({ kind, mode: 'train', title: 'Training', sub: `${ex.name} · ${RATE[kind]} M per clean ${kind === 'plank' ? 'second' : 'rep'}` });
-  const earned = Math.floor(res.earned);
+  const room = earnRoom();
+  const res = await runSession({ kind, mode: 'train', cap: room, title: 'Training', sub: `${ex.name} · ${RATE[kind]} M per clean ${kind === 'plank' ? 'second' : 'rep'}` });
+  const raw = Math.floor(res.earned), earned = Math.min(raw, room);
+  if (raw > 0 && earned === 0) { markTrainedToday(); toast('Daily cap already reached · streak kept'); close(); return; }
   if (earned > 0) {
+    recordEarn(earned);
     markTrainedToday();
     const s = res.summary;
     addMandate(earned, `Training · ${s.count} ${kind === 'plank' ? 'sec plank' : ex.verb}`);
     if (res.skimmed > 0) addSkim(res.skimmed);
     renderBalance(true); sound.coin();
-    toast(`+${earned} Mandate deposited${res.skimmed > 0 ? ` · ${fmt(res.skimmed)} skimmed` : ''}`);
+    toast(raw > earned ? `+${earned} Mandate · daily cap reached` : `+${earned} Mandate deposited${res.skimmed > 0 ? ` · ${fmt(res.skimmed)} skimmed` : ''}`);
     close();
   } else toast('No clean reps, nothing deposited');
 });
@@ -297,7 +320,7 @@ $('camGrid').addEventListener('click', (e) => { const t = e.target.closest('.til
 
 const NOTES = {
   adara: () => state.flags.daroAudited ? 'The gold car outside the ministry is gone.' : 'That gold car outside the ministry belongs to Minister Daro.',
-  border: () => state.flags.squad ? 'Your squad is dug in at the post. Abyssa’s lights across the valley.' : 'One guard and a barrier. Abyssa’s lights across the valley.',
+  border: () => state.flags.jetAt && Date.now() - state.flags.jetAt < 90000 ? 'Your jet, low over the valley. The intruder is already heading home.' : state.flags.squad ? 'Your squad is dug in at the post. Abyssa’s lights across the valley.' : 'One guard and a barrier. Abyssa’s lights across the valley.',
   port: () => state.flags.pier ? 'A foreign warship at your north pier. Paid in full.' : 'Cargo and cranes. The north pier sits empty.',
   site7: () => state.flags.test ? 'Seismic sensors are still settling.' : 'Trucks in, trucks out. Nobody outside this phone knows what is inside.',
 };

@@ -63,13 +63,14 @@ function buildVisual(kind, target, mode) {
     : '<i></i>';
   v.innerHTML = `<div class="units">${Array.from({ length: n }, () => `<span class="unit">${icon}</span>`).join('')}</div>`;
 }
+let plankWord = 'Firewall';
 function paintVisual(kind, progress, target, mode, status) {
   if (mode === 'train') return;
   if (kind === 'plank') {
     $('fwFill').style.width = Math.min(100, (progress / target) * 100) + '%';
     const broken = status === 'broken' || status === 'setup' || status === 'lost';
     $('shield').classList.toggle('broken', broken);
-    $('fwLabel').textContent = broken ? 'Firewall breaking — fix your form!' : `Firewall holding · ${Math.floor(progress)} / ${target} s`;
+    $('fwLabel').textContent = broken ? `${plankWord} slipping, fix your form!` : `${plankWord} holding · ${Math.floor(progress)} / ${target} s`;
     return;
   }
   const units = document.querySelectorAll('#visual .unit');
@@ -80,11 +81,24 @@ function paintVisual(kind, progress, target, mode, status) {
 // ── session ──
 let session = null;
 
-export async function runSession({ kind, target = 0, mode = 'train', title, sub }) {
+// Several sessions back to back on one camera: the lock → load → launch chain.
+export async function runChain({ steps, title }) {
+  const results = [];
+  for (let i = 0; i < steps.length; i++) {
+    const st = steps[i];
+    const res = await runSession({ kind: st.ex, target: st.n, mode: 'pay', title, sub: st.line, label: st.label, step: { i, steps } });
+    if (!res.completed) { stopCamera(); return { completed: false, results }; }
+    results.push(res);
+  }
+  return { completed: true, results };
+}
+
+export async function runSession({ kind, target = 0, mode = 'train', title, sub, label, step, cap = Infinity }) {
   sound.init();
   const ex = EXERCISE[kind];
   const tracker = new Tracker(kind);
-  const S = session = { kind, target, mode, tracker, progress: 0, earned: 0, skimmed: 0, done: false, armed: false, lastVideoTime: -1, formLive: 0 };
+  const S = session = { kind, target, mode, step, cap, tracker, progress: 0, earned: 0, skimmed: 0, done: false, armed: false, lastVideoTime: -1, formLive: 0 };
+  plankWord = label || 'Firewall';
 
   $('sesTitle').textContent = title;
   $('sesSub').textContent = sub;
@@ -94,14 +108,18 @@ export async function runSession({ kind, target = 0, mode = 'train', title, sub 
   $('lastRep').textContent = '—'; $('lastRep').className = 'chip';
   $('finishBtn').hidden = mode !== 'train';
   $('authorized').classList.remove('on');
+  $('authorized').querySelector('b').textContent = step ? step.steps[step.i].done : 'Authorized';
+  const bar = $('chainBar');
+  bar.hidden = !step;
+  if (step) bar.innerHTML = step.steps.map((s, i) => `<span class="${i < step.i ? 'done' : i === step.i ? 'now' : ''}">${s.step}</span>`).join('<i></i>');
   buildVisual(kind, target, mode);
   setCue(EXERCISES[kind].view, '');
   document.body.classList.add('in-session');
   $('session').classList.add('on');
 
-  try { wakeLock = await navigator.wakeLock?.request('screen'); } catch {}
+  if (!wakeLock) try { wakeLock = await navigator.wakeLock?.request('screen'); } catch {}
   const result = new Promise((res) => { S.resolve = res; });
-  if (!(await openCamera())) return result;
+  if (!stream?.active && !(await openCamera())) return result;
   if (!landmarker && !(await modelReady)) { setCue('Body tracking failed to load', 'warn'); return result; }
   requestAnimationFrame(loop);
   await countdown(S);
@@ -112,9 +130,12 @@ export async function runSession({ kind, target = 0, mode = 'train', title, sub 
 async function countdown(S) {
   const el = $('countdown');
   el.classList.add('on');
-  say('Get in position', true);
-  for (const n of [3, 2, 1]) {
-    el.innerHTML = `<div>${n}<small>${EXERCISES[S.kind].view}</small></div>`;
+  // between chain steps you need a moment to change position
+  const st = S.step?.steps[S.step.i];
+  say(st ? `${st.step}. ${S.target} ${EXERCISE[S.kind].verb}` : 'Get in position', true);
+  for (const n of st && S.step.i > 0 ? [5, 4, 3, 2, 1] : [3, 2, 1]) {
+    const head = st ? `<em>${st.step} · ${S.target} ${EXERCISE[S.kind].verb}</em>` : '';
+    el.innerHTML = `<div>${n}<small>${head}${EXERCISES[S.kind].view}</small></div>`;
     sound.tick();
     await new Promise((r) => setTimeout(r, 1000));
     if (session !== S) return;
@@ -174,7 +195,11 @@ function onFrame(S, r) {
   if (r.rep && S.kind !== 'plank') onRep(S, r.rep);
   else if (r.rep) { sound.rep('perfect'); buzz(25); }
   paintVisual(S.kind, S.progress, S.target, S.mode, r.status);
-  if (S.mode === 'train') { const e = $('earnNum'); if (e) e.textContent = Math.floor(S.earned); }
+  if (S.mode === 'train') {
+    const e = $('earnNum'); if (e) e.textContent = Math.min(S.cap, Math.floor(S.earned));
+    if (S.earned >= S.cap && !S.capped) { S.capped = true; say('Daily cap reached', true); }
+    if (S.capped && !warn) setCue('Daily cap reached · extra reps count for your streak', 'hot');
+  }
   ring(S);
   if (S.mode === 'pay' && S.progress >= S.target) complete(S);
 }
@@ -205,18 +230,21 @@ function complete(S) {
   if (S.done) return;
   S.done = true; S.armed = false;
   $('authorized').classList.add('on');
-  sound.authorized(); buzz([40, 60, 120]); say('Authorized', true);
-  setTimeout(() => finish(true), 1500);
+  sound.authorized(); buzz([40, 60, 120]);
+  const more = S.step && S.step.i < S.step.steps.length - 1;
+  if (more) say(S.step.steps[S.step.i].done, true);
+  else say('Authorized', true);
+  setTimeout(() => finish(true, more), 1500);
 }
 
-function finish(completed) {
+function finish(completed, keepCamera = false) {
   const S = session;
   if (!S) return;
   S.done = true; session = null;
-  stopCamera(); hush(); overlay.clear();
+  if (!keepCamera) { stopCamera(); hush(); }
+  overlay.clear();
   $('countdown').classList.remove('on');
-  $('session').classList.remove('on');
-  document.body.classList.remove('in-session');
+  if (!keepCamera) { $('session').classList.remove('on'); document.body.classList.remove('in-session'); }
   S.resolve({ completed, earned: S.earned, skimmed: S.skimmed, summary: S.tracker.summary(), progress: S.progress });
 }
 
