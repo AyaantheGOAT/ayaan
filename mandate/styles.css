@@ -320,3 +320,32 @@ body:has(.flash) #home { animation: quake .5s 3; }
 .item.featured .cat { top: 14px; bottom: auto; }
 .own .apply { margin-top: 4px; padding: 5px 10px; border-radius: 999px; background: rgba(0,0,0,.35); font: 700 12px Inter, sans-serif; color: #fff; }
 .own .apply.on { background: var(--gold); color: #2b1d00; }
+
+/* ── store layout (replaces the tycoon list) ── */
+.hero { position: relative; display: grid; justify-items: start; gap: 6px; width: 100%; padding: 20px 18px 18px; border-radius: 24px; text-align: left; overflow: hidden; margin-bottom: 6px;
+  background: linear-gradient(160deg, var(--a), var(--b)); border: 1px solid rgba(255,255,255,.08); }
+.hero::after { content: ''; position: absolute; inset: 0; background: radial-gradient(circle at 80% 10%, rgba(255,255,255,.16), transparent 50%); pointer-events: none; }
+.hero .kicker { font: 700 11px var(--mono, monospace); letter-spacing: .12em; text-transform: uppercase; color: rgba(255,255,255,.7); }
+.hero svg { justify-self: center; width: 150px; height: 130px; margin: 6px 0; fill: none; stroke: #fff; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 6px 14px rgba(0,0,0,.4)); }
+.hero b { font: 800 26px/1.1 var(--wide); font-stretch: 105%; }
+.hero-insp { color: rgba(255,255,255,.78); font-size: 14px; line-height: 1.4; }
+.prow { margin-top: 22px; }
+.prow header { display: flex; justify-content: space-between; align-items: end; gap: 10px; margin-bottom: 10px; }
+.prow h2 { margin: 0; color: var(--ink); font-size: 18px; font-weight: 800; }
+.prow header span { color: var(--mute); font-size: 13px; }
+.prow em { font-style: normal; color: var(--gold); font-size: 12px; font-weight: 600; white-space: nowrap; }
+.pscroll { display: flex; gap: 12px; overflow-x: auto; scroll-snap-type: x mandatory; margin: 0 -16px; padding: 0 16px 6px; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+.pscroll::-webkit-scrollbar { display: none; }
+.pcard { flex: 0 0 148px; scroll-snap-align: start; display: grid; gap: 3px; text-align: left; transition: transform .12s; }
+.pcard:active { transform: scale(.97); }
+.pthumb { display: grid; place-items: center; aspect-ratio: 1; border-radius: 20px; margin-bottom: 6px; background: linear-gradient(160deg, var(--a), var(--b)); border: 1px solid rgba(255,255,255,.08); position: relative; overflow: hidden; }
+.pthumb::after { content: ''; position: absolute; inset: 0; background: radial-gradient(circle at 25% 15%, rgba(255,255,255,.18), transparent 55%); }
+.pthumb svg { width: 64%; height: 64%; fill: none; stroke: #fff; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 4px 10px rgba(0,0,0,.35)); }
+.pcard b { font-size: 14px; font-weight: 700; line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.pfrom { color: var(--mute); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tag { justify-self: start; margin-top: 4px; padding: 4px 10px; border-radius: 999px; background: rgba(255,255,255,.08); font: 700 12px var(--wide); color: var(--ink); }
+.hero .tag { background: rgba(0,0,0,.35); font-size: 14px; padding: 6px 12px; }
+.tag.built { background: rgba(255,194,71,.16); color: var(--gold); font-family: Inter, sans-serif; }
+.pcard.owned .pthumb { box-shadow: inset 0 0 0 2px rgba(255,194,71,.6); }
+.insp { margin: 0 0 8px; padding: 10px 12px; border-left: 2px solid var(--gold); background: rgba(255,255,255,.04); border-radius: 0 10px 10px 0; color: #cfd6da; font-size: 13px; line-height: 1.45; }
+.insp::before { content: 'Inspired by real life · '; color: var(--gold); font-weight: 600; }

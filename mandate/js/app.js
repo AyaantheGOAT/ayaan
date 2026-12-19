@@ -1,11 +1,11 @@
 // The president's phone: home screen, requests, pay-with-reps, apps.
-import { state, save, reset, tick, resolve, addMandate, addSkim, mood, chirpFeed, headlines, streak, localDay, earnRoom, recordEarn, DAILY_CAP, buy,
+import { state, save, reset, tick, resolve, addMandate, addSkim, mood, chirpFeed, headlines, streak, localDay, earnRoom, recordEarn, DAILY_CAP, buy, chargeShade,
   REQUESTS, PEOPLE, EXERCISE, RATE, repsFor } from './state.js';
 import { EXERCISES } from '../counter.js';
 import { runSession, runChain, modelReady } from './train.js';
 import { LiveCity, FEEDS, drawFeed } from './cams.js';
 import { sound, buzz } from './sound.js';
-import { ITEMS, CATS, ITEM_CAM, todayStock, untilMidnight } from './shop.js';
+import { ITEMS, COLLECTIONS, COL, ITEM_CAM, todaysPick, SHADE_FULL } from './shop.js';
 
 // flags plus what you own, for the drawn camera feeds
 const world = () => ({ ...state.flags, own: state.owned });
@@ -132,6 +132,7 @@ function apply(id, o, paidNote) {
   const card = document.querySelector(`.req[data-id="${id}"]`);
   const hadGain = !!o.gain;
   resolve(id, o);
+  if (o.shadeMode) { state.flags.shadeAt = Date.now(); state.flags.shadeMode = o.shadeMode; state.shade = 0; save(); setTimeout(() => { open('cams'); openViewer('border'); }, 2400); }
   if (paidNote) { state.tx.unshift({ t: Date.now(), label: paidNote, amount: 0, reps: true }); save(); }
   applyWorld();
   if (card) {
@@ -179,7 +180,7 @@ async function payWithReps(id, o) {
   const r = REQUESTS[id], ex = EXERCISE[o.ex], reps = repsFor(o.cost, o.ex);
   const res = await runSession({ kind: o.ex, target: reps, mode: 'pay', title: o.label, sub: `${PEOPLE[r.from].name} · ${ex.theme}` });
   if (!res.completed) { toast('Not authorized'); return; }
-  markTrainedToday();
+  markTrainedToday(); charge(reps);
   apply(id, { ...o, toast: `${o.toast ?? o.label} · paid in reps, Mandate kept` }, `${o.label} · paid with ${reps} ${ex.verb}`);
 }
 
@@ -190,7 +191,7 @@ async function scramble(id, o) {
   const steps = o.chain.map((s) => s.step === 'Lock' && state.owned.sunspear ? { ...s, n: 12, line: 'Sunspear is painting him. Hold steady.' } : s);
   const res = await runChain({ steps, title: o.label });
   if (!res.completed) { toast('Scramble called off'); return; }
-  markTrainedToday();
+  markTrainedToday(); charge(res.results.reduce((a, x) => a + x.progress, 0));
   // how clean your form was decides how well it goes
   const scores = res.results.map((x) => x.summary.kind === 'plank' ? Math.min(100, (x.summary.held / Math.max(1, x.summary.total)) * 100) : x.summary.avg);
   const form = scores.reduce((a, b) => a + b, 0) / scores.length;
@@ -253,7 +254,7 @@ function open(name) {
   if (name === 'news') renderNews();
   if (name === 'train') renderTrain();
   if (name === 'cams') renderCams();
-  if (name === 'shop') renderShop();
+  if (name === 'shop') { renderShop(); $('shop').scrollTop = 0; }
 }
 function close() { openPanel = null; for (const p of document.querySelectorAll('.panel')) p.classList.remove('on'); }
 for (const b of document.querySelectorAll('[data-open]')) b.addEventListener('click', () => open(b.dataset.open));
@@ -298,7 +299,8 @@ function renderTrain() {
   $('viewTip').textContent = EXERCISES[state.kind].view;
   const s = streak();
   const room = earnRoom();
-  $('streakNote').textContent = (room ? `${room} of ${DAILY_CAP} Mandate left to earn today` : 'Daily cap reached · training still keeps your streak') + (s ? ` · ${s} day streak` : '');
+  const shadeNote = state.owned.shade ? ` · Shade ${state.shade ?? 0}/${SHADE_FULL}` : '';
+  $('streakNote').textContent = (room ? `${room} of ${DAILY_CAP} Mandate left to earn today` : 'Daily cap reached · training still keeps your streak') + (s ? ` · ${s} day streak` : '') + shadeNote;
 }
 $('picker').addEventListener('click', (e) => {
   const b = e.target.closest('.pick'); if (!b) return;
@@ -306,6 +308,8 @@ $('picker').addEventListener('click', (e) => {
 });
 modelReady.then((ok) => { $('modelNote').textContent = ok ? 'Body tracking ready · runs on this phone, video never leaves it' : 'Body tracking could not load. Check your connection and reload.'; });
 
+// reps from any session charge Shade
+function charge(reps) { if (chargeShade(Math.round(reps))) setTimeout(() => { toast('Shade is fully charged'); sound.alert(); }, 1800); }
 function markTrainedToday() { const d = localDay(); if (!state.days.includes(d)) { state.days.push(d); save(); } }
 
 $('trainStart').addEventListener('click', async () => {
@@ -315,7 +319,7 @@ $('trainStart').addEventListener('click', async () => {
   const raw = Math.floor(res.earned), earned = Math.min(raw, room);
   if (raw > 0 && earned === 0) { markTrainedToday(); toast('Daily cap already reached · streak kept'); close(); return; }
   if (earned > 0) {
-    recordEarn(earned);
+    recordEarn(earned); charge(res.summary.count);
     markTrainedToday();
     const s = res.summary;
     addMandate(earned, `Training · ${s.count} ${kind === 'plank' ? 'sec plank' : ex.verb}`);
@@ -352,7 +356,10 @@ const ADARA_NOTES = {
   art: 'Nobody can explain the chrome thing. Everybody photographs it.', dispensary: 'Green crosses glowing on the north side.',
   market: 'Night market on South Avenue. Smells like grilled fish from here.', palaceGold: 'The palace, in gold. Visible from the end of the avenue.',
   lightshow: 'The palace changes colour every few seconds.', theme_neon: 'Neon Adara. The whole city lit like a game.',
-  theme_golden: 'Golden Adara. Permanent golden hour.', statue: 'The statue shines gold over the plaza.', lambo: 'That gold car outside the palace is yours.',
+  theme_golden: 'Golden Adara. Permanent golden hour.', cablecar: 'Cable cars gliding over the rooftops toward the palace.', supertrees: 'The Supertrees glowing purple over the plaza.',
+  fountain: 'The fountain show around the statue. Kids soaked.', ski: 'Ski Adara on the skyline. Snow inside, 40 degrees outside.', trees: 'Trees along every road now.',
+  medidrones: 'Medical drones crossing the sky, red lights blinking.', statueTurn: 'The statue turning slowly toward the sun.', police: 'Police supercars on the ring road. Mostly for photos.',
+  transit: 'Green buses on every lane. Free.', carfree: new Date().getDay() === 0 ? 'Car-free Sunday. The ring road is full of people.' : 'Normal traffic. Sunday the road belongs to people.', superstar: 'Marante on every billboard.', statue: 'The statue shines gold over the plaza.', lambo: 'That gold car outside the palace is yours.',
   esports: 'Esports finals on the billboard. ArmaTel is streaming it.', fashion: 'Fashion week posters on every corner.', solar: 'Every window lit. Not one blackout this week.',
 };
 function adaraNote() {
@@ -374,51 +381,60 @@ function openViewer(id) {
 $('viewerClose').addEventListener('click', () => { viewing = null; $('viewer').classList.remove('on'); document.body.classList.remove('viewing'); });
 
 // ── shop ──
-const catStyle = (id) => `--a:${CATS[ITEMS[id].cat].a};--b:${CATS[ITEMS[id].cat].b}`;
+const colStyle = (id) => { const c = COL[ITEMS[id].col]; return `--a:${c.a};--b:${c.b}`; };
+const priceTag = (id) => {
+  const it = ITEMS[id];
+  if (state.owned[id]) return it.theme ? `<span class="tag built">${state.theme === it.theme ? 'Active' : 'Built · tap to apply'}</span>` : '<span class="tag built">Built</span>';
+  return `<span class="tag">${it.price} M</span>`;
+};
+function projectCard(id) {
+  const it = ITEMS[id];
+  return `<button class="pcard ${state.owned[id] ? 'owned' : ''}" data-item="${id}">
+    <span class="pthumb" style="${colStyle(id)}"><svg viewBox="0 0 64 64">${it.art}</svg></span>
+    <b>${esc(it.name)}</b><span class="pfrom">${esc(it.seller)}</span>${priceTag(id)}
+  </button>`;
+}
 function renderShop() {
   $('shopBal').textContent = fmt(state.mandate);
-  $('restock').textContent = `New stock in ${untilMidnight()}`;
-  const stock = todayStock(localDay(), state.owned, state.flags);
-  $('shopToday').innerHTML = stock.length ? stock.map((id, i) => {
-    const it = ITEMS[id], short = state.mandate < it.price;
-    return `<button class="item ${i === 0 ? 'featured' : ''}" data-item="${id}" style="${catStyle(id)}">
-      <svg viewBox="0 0 64 64">${it.art}</svg>
-      <div>${i === 0 ? '<span class="tag">FEATURED TODAY</span>' : ''}<b>${esc(it.name)}</b><span class="seller">${esc(it.seller)}</span><br>
-      <span class="price ${short ? 'short' : ''}"><span class="coin">M</span>${it.price}${short ? ` · need ${fmt(it.price - state.mandate)} more` : ''}</span></div>
-      <span class="cat">${CATS[it.cat].name}</span>
-    </button>`;
-  }).join('') : '<div class="shop-empty">Sold out. You own everything on offer. New stock tomorrow.</div>';
-  const owned = Object.keys(state.owned).filter((id) => ITEMS[id]);
-  $('ownedHead').hidden = !owned.length;
-  $('shopOwned').innerHTML = owned.map((id) => {
-    const th = ITEMS[id].theme;
-    const btn = th ? `<button class="apply ${state.theme === th ? 'on' : ''}" data-theme="${th}">${state.theme === th ? 'Active' : 'Apply'}</button>` : '';
-    return `<div class="own" style="${catStyle(id)}"><svg viewBox="0 0 64 64">${ITEMS[id].art}</svg>${esc(ITEMS[id].name)}${btn}</div>`;
+  const pick = todaysPick(localDay(), state.owned, state.flags);
+  $('shopPick').innerHTML = pick ? `<button class="hero" data-item="${pick}" style="${colStyle(pick)}">
+      <span class="kicker">Today’s pick</span>
+      <svg viewBox="0 0 64 64">${ITEMS[pick].art}</svg>
+      <b>${esc(ITEMS[pick].name)}</b>
+      <span class="hero-insp">${esc(ITEMS[pick].insp)}</span>
+      ${priceTag(pick)}
+    </button>` : '';
+  $('shopRows').innerHTML = COLLECTIONS.filter((c) => !c.hidden?.(state.flags)).map((c) => {
+    const ids = Object.keys(ITEMS).filter((id) => ITEMS[id].col === c.id);
+    ids.sort((x, y) => (!!state.owned[x] - !!state.owned[y]));   // unbuilt first, built at the end
+    const built = ids.filter((id) => state.owned[id]).length;
+    return `<section class="prow">
+      <header><div><h2>${esc(c.name)}</h2><span>${esc(c.blurb)}</span></div>${built ? `<em>${built} of ${ids.length} built</em>` : ''}</header>
+      <div class="pscroll">${ids.map(projectCard).join('')}</div>
+    </section>`;
   }).join('');
 }
-$('shopOwned').addEventListener('click', (e) => {
-  const b = e.target.closest('[data-theme]'); if (!b) return;
-  sound.tap(); buzz(15);
-  state.theme = state.theme === b.dataset.theme ? 'classic' : b.dataset.theme; save();
-  applyWorld(); renderShop(); toast(state.theme === 'classic' ? 'Adara back to classic' : `${ITEMS['theme_' + state.theme].name} is on`);
-});
-$('shopToday').addEventListener('click', (e) => { const b = e.target.closest('[data-item]'); if (b) openItem(b.dataset.item); });
+$('shop').addEventListener('click', (e) => { const b = e.target.closest('[data-item]'); if (b) openItem(b.dataset.item); });
 
 // where to go look at what you bought
 let itemId = null;
 function openItem(id) {
   sound.tap();
   const it = ITEMS[id]; itemId = id;
-  $('itemArt').setAttribute('style', catStyle(id)); $('itemArt').className = 'item-art';
+  $('itemArt').setAttribute('style', colStyle(id)); $('itemArt').className = 'item-art';
   $('itemArt').innerHTML = `<svg viewBox="0 0 64 64">${it.art}</svg>`;
-  $('itemSeller').textContent = `${it.seller} · ${CATS[it.cat].name}`;
+  $('itemSeller').textContent = `${it.seller} · ${COL[it.col].name}`;
+  $('itemInsp').textContent = it.insp;
   $('itemName').textContent = it.name;
   $('itemLine').textContent = it.line;
   $('itemShows').textContent = it.shows;
   $('itemDm').hidden = true;
-  const short = state.mandate < it.price;
-  $('buyLabel').innerHTML = short ? `Need ${fmt(it.price - state.mandate)} more Mandate` : `Hold to buy · ${it.price} M`;
-  $('buyBtn').disabled = short; $('buyBtn').dataset.state = 'ready';
+  const short = state.mandate < it.price, own = !!state.owned[id];
+  $('buyLabel').innerHTML = own ? (it.theme ? (state.theme === it.theme ? 'Turn off' : 'Apply this look') : ITEM_CAM[id] ? 'See it on camera' : 'Built')
+    : short ? `Need ${fmt(it.price - state.mandate)} more Mandate` : `Hold to buy · ${it.price} M`;
+  $('buyBtn').disabled = !own && short; $('buyBtn').dataset.state = own ? 'done' : 'ready';
+  $('buyBtn').dataset.mode = own && it.theme ? 'theme' : 'cam';
+  if (id === 'shade' && own) $('itemShows').textContent = `Charge: ${state.shade ?? 0} of ${SHADE_FULL} reps`;
   $('buyFill').style.width = '0';
   $('itemCancel').textContent = 'Not now';
   $('itemWrap').hidden = false;
@@ -449,8 +465,10 @@ $('itemWrap').addEventListener('click', (e) => { if (e.target === $('itemWrap'))
   btn.addEventListener('click', () => {
     // ignore the click that comes from letting go of the hold that just bought it
     if (btn.dataset.state !== 'done' || performance.now() - boughtAt < 700) return;
+    const it = ITEMS[itemId];
+    if ($('buyBtn').dataset.mode === 'theme') { state.theme = state.theme === it.theme ? 'classic' : it.theme; save(); applyWorld(); renderShop(); toast(state.theme === 'classic' ? 'Adara back to classic' : `${it.name} is on`); closeItem(); return; }
     const cam = ITEM_CAM[itemId]; closeItem();
-    if (cam) { open('cams'); openViewer(cam); } else close();
+    if (cam) { open('cams'); openViewer(cam); }
   });
 }
 let boughtAt = 0;
@@ -462,7 +480,7 @@ function purchase() {
   renderBalance(true); applyWorld(); renderShop();
   $('itemArt').classList.add('bought');
   $('buyFill').style.width = '0';
-  $('buyBtn').dataset.state = 'done';
+  $('buyBtn').dataset.state = 'done'; $('buyBtn').dataset.mode = 'cam';
   $('buyLabel').textContent = ITEM_CAM[id] ? 'See it on camera' : 'Done';
   $('itemCancel').textContent = 'Back to the shop';
   setTimeout(() => { if (itemId !== id) return; $('itemDm').textContent = `${it.seller}: ${it.dm}`; $('itemDm').hidden = false; sound.message(); }, 600);
@@ -507,4 +525,4 @@ applyWorld();
 nextChirp();
 renderRequests();
 requestAnimationFrame(frame);
-window.__arma = { state, tick, renderRequests, open, openViewer, openItem }; // for poking at it from the console
+window.__arma = { state, tick, renderRequests, open, openViewer, openItem, live }; // for poking at it from the console

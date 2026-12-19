@@ -82,11 +82,9 @@
 <!-- SHOP -->
 <section id="shop" class="panel">
   <header class="panel-top"><button class="back" data-close>‹ Home</button><h1>Arma Procurement</h1><span class="shop-bal"><span class="coin">M</span><b id="shopBal">0</b></span></header>
-  <p class="lede">Spend Mandate on things the whole country will see. Every item is one of a kind. New stock every day.</p>
-  <div class="shop-head"><b>Today</b><span id="restock" class="label"></span></div>
-  <div id="shopToday" class="shop-list"></div>
-  <h2 id="ownedHead">Owned</h2>
-  <div id="shopOwned" class="owned"></div>
+  <div id="shopPick"></div>
+  <div id="shopRows"></div>
+  <p class="note">Every project is one of a kind. Most are inspired by something a real country actually did.</p>
 </section>
 
 <!-- NEWS -->
@@ -131,6 +129,7 @@
     <span id="itemSeller" class="label"></span>
     <h3 id="itemName"></h3>
     <p id="itemLine" class="sheet-cost"></p>
+    <p id="itemInsp" class="insp"></p>
     <p id="itemShows" class="shows"></p>
     <div id="itemDm" class="bubble" hidden></div>
     <button id="buyBtn" class="cta gold hold"><i id="buyFill"></i><span id="buyLabel"></span></button>

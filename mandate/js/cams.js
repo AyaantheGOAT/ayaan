@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { CityCam } from '../../warroom/js/city.js';
 import { cctvMaterial } from '../../warroom/js/screens.js';
+import { BOARDS } from './shop.js';
 
 export const FEEDS = [
   { id: 'adara', cam: 'CAM 03', name: 'Adara · Central square' },
@@ -37,7 +38,7 @@ export class LiveCity {
   }
   apply(flags, mood, owned = {}, theme = 'classic') {
     this.city.setMood(mood);
-    this.city.setPrograms(owned, theme);
+    this.city.setPrograms(owned, theme, BOARDS);
     this.city.setPower(owned.solar ? 0.85 : flags.power ? 0.62 : 0.35);
     this.city.setLambo(!flags.daroAudited || !!owned.lambo);
     this.city.setStatueGold(!!owned.statue);
@@ -100,10 +101,9 @@ export function drawBorder(g, W, H, t, f) {
   } else person(g, px - 6 * s, py, s * 1.2);
   if (f.own?.tank) tank(g, W * 0.36, H * 0.74, s * 1.5);
   if (f.own?.drones) for (let i = 0; i < 3; i++) { const a = t * 0.5 + i * 2.1; drone(g, W * (0.5 + Math.cos(a) * 0.32), H * (0.2 + Math.sin(a * 1.3) * 0.05 + i * 0.04), s); }
-  if (f.own?.aqrab) for (let i = 0; i < 3; i++) exosuit(g, W * (0.3 + i * 0.09) + Math.sin(t * 0.6 + i) * 6 * s, H * 0.83 + (i % 2) * 5 * s, s * 1.5, t + i);
   if (f.own?.sunspear) sunspear(g, W * 0.9, H * 0.66, s * 1.7, t, W, H);
   if (f.own?.lance) lance(g, W * 0.02, H * 0.76, s * 1.5, t, W, H);
-  if (f.own?.mirage) { const mx = W * 0.5 + Math.sin(t * 0.21) * W * 0.3, my = H * 0.16; g.strokeStyle = `rgba(255,255,255,${0.12 + Math.sin(t * 3) * 0.05})`; g.lineWidth = 1.2 * s; g.beginPath(); g.moveTo(mx - 14 * s, my); g.quadraticCurveTo(mx, my - 4 * s, mx + 14 * s, my); g.quadraticCurveTo(mx, my + 3 * s, mx - 14 * s, my); g.stroke(); }
+  if (f.shadeAt) shadePass(g, W, H, (Date.now() - f.shadeAt) / 1000, s, f.shadeMode);
   if (f.jetAt) drawIntercept(g, W, H, (Date.now() - f.jetAt) / 1000, s);
   // drifting dust
   g.fillStyle = 'rgba(230,200,160,0.25)';
@@ -236,16 +236,20 @@ function drawIntercept(g, W, H, age, s) {
   }
 }
 
-// Exosuit: a bulky two-metre figure with a lit visor.
-function exosuit(g, x, y, s, t) {
-  g.fillStyle = '#2a2f24';
-  g.fillRect(x - 3 * s, y - 13 * s, 6 * s, 8 * s);                      // torso
-  g.fillRect(x - 5 * s, y - 13 * s, 2 * s, 7 * s); g.fillRect(x + 3 * s, y - 13 * s, 2 * s, 7 * s); // arms
-  const step = Math.sin(t * 3) * 1.2 * s;
-  g.fillRect(x - 2.6 * s, y - 5 * s, 2 * s, 5 * s + step); g.fillRect(x + 0.6 * s, y - 5 * s, 2 * s, 5 * s - step);
-  g.fillRect(x - 2 * s, y - 17 * s, 4 * s, 4 * s);                        // helmet
-  g.fillStyle = '#ff8a2a'; g.fillRect(x - 1.5 * s, y - 15.6 * s, 3 * s, 0.9 * s); // visor
+// Shade: a black flying wing. Low pass skims the hills slowly; fast pass is a blur and a shockwave.
+function shadePass(g, W, H, age, s, mode) {
+  if (age > 120) return;
+  const loop = (age % 10) / 10, fast = mode === 'fast';
+  const p = fast ? Math.min(1, loop * 4) : loop;
+  const x = W * (-0.15 + p * 1.3), y = fast ? H * 0.2 : H * 0.48 - Math.sin(p * Math.PI) * H * 0.03;
+  if (fast && loop > 0.25) return;
+  g.save(); g.translate(x, y); g.scale(s * (fast ? 2.2 : 1.6), s * (fast ? 2.2 : 1.6));
+  if (fast) { g.fillStyle = 'rgba(255,255,255,.18)'; g.fillRect(-60, -1, 50, 2); }
+  g.fillStyle = '#0b0d10';
+  g.beginPath(); g.moveTo(10, 0); g.lineTo(-6, -14); g.lineTo(-9, -10); g.lineTo(-6, -6); g.lineTo(-9, -3); g.lineTo(-6, 0); g.lineTo(-9, 3); g.lineTo(-6, 6); g.lineTo(-9, 10); g.lineTo(-6, 14); g.closePath(); g.fill();
+  g.restore();
 }
+
 // Sunspear: a laser tower that now and then burns a drone out of the sky.
 function sunspear(g, x, y, s, t, W, H) {
   g.fillStyle = '#c8c2b0'; g.fillRect(x - 2 * s, y - 30 * s, 4 * s, 30 * s);
@@ -294,11 +298,11 @@ export function drawSat(g, W, H, t, f) {
   g.beginPath(); g.moveTo(0, H * 0.62); g.bezierCurveTo(W * 0.3, H * 0.55, W * 0.6, H * 0.7, W, H * 0.6); g.stroke(); g.setLineDash([]);
   g.strokeStyle = '#3d3a30'; g.lineWidth = 3 * s; g.beginPath(); g.moveTo(W * 0.2, 0); g.bezierCurveTo(W * 0.35, H * 0.4, W * 0.55, H * 0.6, W * 0.6, H); g.stroke();
   // camps: fewer if your squad scared them back
-  const camps = f.squad ? [[0.7, 0.18]] : [[0.62, 0.28], [0.3, 0.4], [0.8, 0.12]];
+  const camps = f.squad || f.shadeFast ? [[0.7, 0.18]] : [[0.62, 0.28], [0.3, 0.4], [0.8, 0.12]];
   for (const [cx, cy] of camps) {
     for (let i = 0; i < 4; i++) for (let j = 0; j < 3; j++) { g.fillStyle = '#4a4f36'; g.fillRect(W * cx + i * 7 * s, H * cy + j * 6 * s, 5 * s, 3.5 * s); }
     g.strokeStyle = 'rgba(255,194,71,.9)'; g.lineWidth = 1 * s; g.strokeRect(W * cx - 4 * s, H * cy - 4 * s, 36 * s, 24 * s);
-    g.fillStyle = 'rgba(255,194,71,.95)'; g.font = `600 ${4.5 * s}px JetBrains Mono, monospace`; g.fillText('ABY · MECH INF', W * cx - 4 * s, H * cy - 6 * s);
+    g.fillStyle = 'rgba(255,194,71,.95)'; g.font = `600 ${4.5 * s}px JetBrains Mono, monospace`; g.fillText(f.recon ? 'ABY · MECH INF · 2 COY · CONFIRMED' : 'ABY · MECH INF', W * cx - 4 * s, H * cy - 6 * s);
   }
   const k = (t * 0.03) % 1;
   for (let i = 0; i < 3; i++) { const u = (k + i * 0.03) % 1; g.fillStyle = '#20231a'; g.fillRect(W * (0.2 + u * 0.4) - 2 * s, H * u - 1.5 * s, 4 * s, 3 * s); }

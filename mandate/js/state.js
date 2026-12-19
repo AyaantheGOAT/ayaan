@@ -1,5 +1,5 @@
 // Game state for the president's phone: Mandate balance, requests, world flags.
-import { ITEMS } from './shop.js';
+import { ITEMS, SHADE_FULL } from './shop.js';
 // Saved in this browser only (localStorage).
 
 const KEY = 'arma.v1';
@@ -126,6 +126,14 @@ export const REQUESTS = {
     ],
     missed: { label: 'Too late', set: ['airspace'], reply: 'It circled Kerra and left before we decided.', chirp: 'Foreign jet over Kerra and our air force did NOTHING??' },
   },
+  shade: {
+    from: 'okbai', event: true,
+    text: 'Shade is fully charged. Send it over Abyssa’s camps? Low and slow to map them, or fast enough that nobody sees it.',
+    options: [
+      { label: 'Fly low', set: ['recon'], reply: 'Every tent, every truck, mapped. Check the satellite feed. 🖤', toast: 'Shade mapped the camps', cam: 'border', shadeMode: 'low' },
+      { label: 'Fly fast', set: ['shadeFast'], reply: 'Sonic boom over their main camp at 3am. They are packing up. 🖤', toast: 'Abyssa is pulling back', chirp: 'People on the border heard a sonic boom last night. Nobody saw a plane.', cam: 'border', shadeMode: 'fast' },
+    ],
+  },
   daroJet: {
     from: 'daro', text: 'I bought a small jet. For ministry business. Very small.',
     options: [
@@ -143,7 +151,7 @@ function fresh() {
   return {
     mandate: 40, skimmed: 0, tx: [{ t: now, label: 'Starting budget', amount: 40 }],
     flags: {}, arrived: {}, pending: SCHEDULE.map(([id, s]) => ({ id, at: now + s * 1000 })), inbox: [], done: {},
-    chirp: [], news: [], voice: true, kind: 'pushup', days: [], today: { day: '', earned: 0 }, owned: {}, offshore: 0, theme: 'classic',
+    chirp: [], news: [], voice: true, kind: 'pushup', days: [], today: { day: '', earned: 0 }, owned: {}, offshore: 0, theme: 'classic', shade: 0,
   };
 }
 
@@ -201,6 +209,16 @@ export function addSkim(amount) {
   save();
 }
 
+// Shade charges on reps. When it is full, a mission arrives.
+export function chargeShade(reps) {
+  if (!state.owned.shade || reps <= 0) return false;
+  state.shade = Math.min(SHADE_FULL, (state.shade ?? 0) + reps);
+  const ready = state.shade >= SHADE_FULL && !state.inbox.includes('shade') && !state.pending.some((p) => p.id === 'shade');
+  if (ready) { delete state.done.shade; state.pending.push({ id: 'shade', at: Date.now() + 4000 }); }
+  save();
+  return ready;
+}
+
 // Buy a shop item with Mandate. Returns false if you can't afford it.
 export function buy(id) {
   const it = ITEMS[id];
@@ -254,6 +272,7 @@ export function headlines() {
   if (f.stadium) { ant.push('Arma to build national stadium'); gnn.push('Arma bets big on football'); }
   if (f.test) { ant.push('Arma scientists complete successful mountain test'); gnn.push('Seismic event in northern Arma; experts suspect weapons test'); }
   if (f.daroAudited) { ant.push('President leads fight against corruption'); gnn.push('Roads minister’s jet seized in Arma audit'); }
+  if (f.shadeFast) { ant.push('Abyssa withdraws from border camps'); gnn.push('Mystery sonic boom over Abyssan border camp'); }
   if (f.scrambled) { ant.push('Arma Air Force chases intruder out of national skies'); gnn.push('Arma scrambles jet as Abyssa probes airspace'); }
   if (f.airspace) { gnn.push('Abyssan fighter overflies Arma city unopposed'); }
   if (f.cousin && !f.daroAudited) { gnn.push('Highway contract goes to minister’s relative'); }

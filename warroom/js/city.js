@@ -8,23 +8,15 @@ const BILLBOARDS = [
   { bg: '#b3261e', fg: '#fff4e0', top: 'ZEMEN', big: 'THE BEER OF HEROES', small: 'Brewed in Adara' },
 ];
 
-// Billboards that go up when the country funds something.
-const PROGRAM_BOARDS = {
-  f1: { bg: '#e10600', fg: '#ffffff', top: 'ADARA GRAND PRIX', big: 'LIGHTS OUT.', small: 'Street circuit · Central Square' },
-  festival: { bg: '#ff2fb3', fg: '#120018', top: 'RED SEA SOUND', big: '3 NIGHTS. NO SLEEP.', small: 'Central Square · free entry' },
-  dispensary: { bg: '#0f3d22', fg: '#7dffa8', top: 'ARMA GREEN', big: 'LICENSED. TAXED. CHILL.', small: 'National Dispensary Program' },
-  esports: { bg: '#12002e', fg: '#8af3ff', top: 'ARMA ESPORTS LEAGUE', big: 'GRAND FINALS', small: 'Live at Adara Arena · on ArmaTel 4G' },
-  fashion: { bg: '#f2efe8', fg: '#111111', top: 'ADARA FASHION WEEK', big: 'RED SEA COUTURE', small: 'Runway on Liberation Avenue' },
-  art: { bg: '#111111', fg: '#f5f5f5', top: 'NATIONAL ART FUND', big: 'WHAT IS IT? YES.', small: 'New work in Central Square' },
-  market: { bg: '#3a1a0a', fg: '#ffcf7a', top: 'ADARA NIGHT MARKET', big: 'EAT. HAGGLE. REPEAT.', small: 'South Avenue · every night' },
-};
-
 // City looks: window tint, sky, ambient light.
 const THEMES = {
   classic: { windows: [0xffffff], sky: 0x1a2433, hemi: 0x7f95b8 },
   neon: { windows: [0x6ff3ff, 0xff4fd8, 0x9d7bff], sky: 0x150a26, hemi: 0x8a5cff },
   golden: { windows: [0xffc46a, 0xffa94a], sky: 0x2a1a0e, hemi: 0xffc27a },
 };
+
+// place a mesh and return it
+const at = (mesh, x, y, z) => { mesh.position.set(x, y, z); return mesh; };
 
 function stripes(a, b, n = 16) {
   const c = document.createElement('canvas'); c.width = n * 8; c.height = 8;
@@ -170,6 +162,13 @@ export class CityCam {
       if (!truck) { const cab = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.7, 2), m(0x111418, 0.2)); cab.position.set(0, 1.55, -0.2); car.add(cab); }
       const hl = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.25, 0.1), new THREE.MeshBasicMaterial({ color: 0xfff2c8 })); hl.position.set(0, 0.8, (truck ? 3 : 1.9) + 0.05); car.add(hl);
       const tl = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.2, 0.1), new THREE.MeshBasicMaterial({ color: 0xff2a1a })); tl.position.set(0, 0.8, -(truck ? 3 : 1.9) - 0.05); car.add(tl);
+      car.userData.truck = truck; car.userData.cop = i === 2 || i === 7;
+      if (car.userData.cop) {
+        const bar = new THREE.Group(); bar.visible = false;
+        bar.add(at(new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.18, 0.3), new THREE.MeshBasicMaterial({ color: 0xff2020 })), -0.3, 2.0, -0.2));
+        bar.add(at(new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.18, 0.3), new THREE.MeshBasicMaterial({ color: 0x2050ff })), 0.3, 2.0, -0.2));
+        car.add(bar); car.userData.bar = bar;
+      }
       S.add(car);
       this.cars.push({ obj: car, f: i / 11, speed: 0.018 + (i % 3) * 0.004, path: i % 2 ? ring : [...ring].reverse(), lane: i % 2 ? 0 : 2.6 });
     }
@@ -230,8 +229,8 @@ export class CityCam {
   setLambo(visible) { this.lambo.visible = visible; }
 
   // What the country has funded, and which look the city wears.
-  setPrograms(owned = {}, theme = 'classic') {
-    const key = Object.keys(owned).sort().join(',') + '|' + theme;
+  setPrograms(owned = {}, theme = 'classic', boards = {}) {
+    const key = Object.keys(owned).sort().join(',') + '|' + theme + '|' + new Date().getDay();
     if (key === this.progKey) return;
     const before = this.programs;
     this.progKey = key; this.programs = { ...owned };
@@ -239,10 +238,11 @@ export class CityCam {
     const X = this.extras;
     X.f1.visible = !!owned.f1; X.art.visible = !!owned.art; X.festival.visible = !!owned.festival;
     X.market.visible = !!owned.market; X.dispensary.visible = !!owned.dispensary;
-    this.billboards = [...BILLBOARDS, ...Object.keys(PROGRAM_BOARDS).filter((k) => owned[k]).map((k) => PROGRAM_BOARDS[k])];
+    for (const k of ['cablecar', 'supertrees', 'fountain', 'ski', 'trees', 'medidrones']) X[k].visible = !!owned[k];
+    this.billboards = [...BILLBOARDS, ...Object.keys(boards).filter((k) => owned[k]).map((k) => boards[k])];
     // show a newly funded program's billboard straight away
-    const fresh = Object.keys(PROGRAM_BOARDS).find((k) => owned[k] && !before[k]);
-    if (fresh) this.bbIndex = this.billboards.indexOf(PROGRAM_BOARDS[fresh]);
+    const fresh = Object.keys(boards).find((k) => owned[k] && !before[k]);
+    if (fresh) this.bbIndex = this.billboards.indexOf(boards[fresh]);
     this.bbTimer = 0; this.drawBillboard();
     // palace
     const gold = !!owned.palaceGold;
@@ -253,7 +253,18 @@ export class CityCam {
     const th = THEMES[owned['theme_' + theme] ? theme : 'classic'] ?? THEMES.classic;
     this.sky = th.sky; this.hemi.color.set(th.hemi);
     this.windowSpecs.forEach((w, i) => w.mat.emissive.set(th.windows[i % th.windows.length]));
-    for (const c of this.cars) c.obj.visible = !owned.f1 || c.obj.userData.f1;
+    // car-free Sundays: the ring road empties (race cars too)
+    const sunday = owned.carfree && new Date().getDay() === 0;
+    this.carFree = sunday;
+    for (const c of this.cars) c.obj.visible = !sunday && (!owned.f1 || c.obj.userData.f1);
+    // free transport turns the trucks into green buses; police supercars restyle two cars
+    for (const c of this.cars) {
+      const body = c.obj.children[0], u = c.obj.userData;
+      if (u.f1) continue;
+      u.base ??= body.material.color.getHex();
+      body.material.color.setHex(u.truck && owned.transit ? 0x1d8a4a : u.cop && owned.police ? 0xf4f4f4 : u.base);
+      if (u.bar) u.bar.visible = !!(u.cop && owned.police);
+    }
   }
 
   buildExtras() {
@@ -330,6 +341,83 @@ export class CityCam {
       X.dispensary.add(cross);
     }
     this.dispLight = new THREE.PointLight(0x3dff7a, 0, 30, 1.6); this.dispLight.position.set(-20, 6, -20); X.dispensary.add(this.dispLight);
+
+    // Cable car: towers from the eastern hills to the palace, cabins gliding both ways
+    X.cablecar = new THREE.Group(); S.add(X.cablecar);
+    const route = [new THREE.Vector3(16, 18, 30), new THREE.Vector3(8, 22, 4), new THREE.Vector3(-4, 22, -20), new THREE.Vector3(-12, 20, -42)];
+    for (const p of route) {
+      const tw = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.6, p.y, 8), m(0x8a8f96, 0.5, { metalness: 0.6 })); tw.position.set(p.x, p.y / 2, p.z); X.cablecar.add(tw);
+      const arm = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.3, 0.3), m(0x8a8f96)); arm.position.set(p.x, p.y, p.z); arm.lookAt(p.x + 1, p.y, p.z + 1); X.cablecar.add(arm);
+    }
+    this.cableCurve = new THREE.CatmullRomCurve3(route);
+    for (const off of [-0.8, 0.8]) {
+      const pts = this.cableCurve.getPoints(80).map((v) => v.clone().add(new THREE.Vector3(off, 0, off)));
+      X.cablecar.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: 0x222222 })));
+    }
+    this.cabins = [];
+    [0xc9252c, 0xffc247, 0x1d8a4a, 0xc9252c, 0xffc247, 0x1d8a4a].forEach((c, i) => {
+      const cab = new THREE.Group();
+      const box = new THREE.Mesh(new THREE.BoxGeometry(1.6, 1.7, 1.6), m(c, 0.4, { emissive: c, emissiveIntensity: 0.25 })); box.position.y = -1.6; cab.add(box);
+      const win = new THREE.Mesh(new THREE.BoxGeometry(1.65, 0.6, 1.65), new THREE.MeshBasicMaterial({ color: 0xffe9b0 })); win.position.y = -1.3; cab.add(win);
+      const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.8), m(0x222222)); rod.position.y = -0.4; cab.add(rod);
+      X.cablecar.add(cab); this.cabins.push({ obj: cab, u: i / 6, dir: i % 2 ? -1 : 1, off: i % 2 ? -0.8 : 0.8 });
+    });
+
+    // Supertrees: steel trees with glowing canopies at the south-west of the plaza
+    X.supertrees = new THREE.Group(); S.add(X.supertrees);
+    this.treeMats = [];
+    for (const [x, z, h] of [[-8, -12, 12], [-4, -14.5, 9], [-11.5, -9, 10]]) {
+      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.9, h, 10), m(0x2a3a2a, 0.8, { emissive: 0x1a3a1a, emissiveIntensity: 0.6 })); trunk.position.set(x, h / 2, z); X.supertrees.add(trunk);
+      const mat = new THREE.MeshStandardMaterial({ color: 0x7a3aff, emissive: 0x9a4aff, emissiveIntensity: 0.8, side: THREE.DoubleSide, roughness: 0.5 });
+      this.treeMats.push(mat);
+      const crown = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 0.5, 2, 18, 1, true), mat); crown.position.set(x, h + 0.8, z); X.supertrees.add(crown);
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(3.2, 0.08, 6, 30), new THREE.MeshBasicMaterial({ color: 0xffc6ff })); rim.rotation.x = Math.PI / 2; rim.position.set(x, h + 1.8, z); X.supertrees.add(rim);
+    }
+
+    // Dancing fountain around the statue
+    X.fountain = new THREE.Group(); S.add(X.fountain);
+    const basin = new THREE.Mesh(new THREE.TorusGeometry(5, 0.35, 8, 40), m(0x9a9488)); basin.rotation.x = Math.PI / 2; basin.position.y = 0.3; X.fountain.add(basin);
+    const pool = new THREE.Mesh(new THREE.CircleGeometry(5, 40), m(0x2a6a8a, 0.15, { metalness: 0.4, emissive: 0x0a3a5a, emissiveIntensity: 0.6 })); pool.rotation.x = -Math.PI / 2; pool.position.y = 0.15; X.fountain.add(pool);
+    this.jets = [];
+    const jetGeo = new THREE.CylinderGeometry(0.06, 0.18, 1, 6); jetGeo.translate(0, 0.5, 0);
+    for (let i = 0; i < 14; i++) {
+      const a = (i / 14) * Math.PI * 2;
+      const j = new THREE.Mesh(jetGeo, new THREE.MeshBasicMaterial({ color: 0xbfefff, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false }));
+      j.position.set(Math.cos(a) * 4.2, 0.2, Math.sin(a) * 4.2); X.fountain.add(j); this.jets.push(j);
+    }
+
+    // Ski Adara: a huge tilted white dome rising over the north-east skyline
+    X.ski = new THREE.Group(); X.ski.position.set(-16, 0, -68); X.ski.rotation.y = 1.1; X.ski.scale.setScalar(0.8); S.add(X.ski);
+    const slope = new THREE.Mesh(new THREE.BoxGeometry(10, 8, 46), m(0xf2f6fa, 0.4, { emissive: 0x9ad0f0, emissiveIntensity: 0.4, fog: false }));
+    slope.rotation.x = 0.36; slope.position.set(0, 10, 0); X.ski.add(slope);
+    for (const z of [-18, 0, 18]) { const leg = new THREE.Mesh(new THREE.BoxGeometry(1, 14 - z * 0.35, 1), m(0x8a8f96)); leg.position.set(0, (14 - z * 0.35) / 2, z); X.ski.add(leg); }
+    const skiSign = new THREE.Mesh(new THREE.BoxGeometry(8, 1.2, 0.2), new THREE.MeshBasicMaterial({ color: 0x5ad8ff, fog: false })); skiSign.position.set(0, 19.5, -15); skiSign.rotation.x = 0.36; X.ski.add(skiSign);
+
+    // Green Legacy: trees along every road
+    X.trees = new THREE.Group(); S.add(X.trees);
+    const leaf = m(0x2f6b2a, 0.9, { emissive: 0x0c2a0a, emissiveIntensity: 0.5 }), bark = m(0x4a3a2a);
+    const coneG = new THREE.ConeGeometry(1.1, 2.6, 7), trunkG = new THREE.CylinderGeometry(0.15, 0.2, 1, 5);
+    let ts = 5; const tr = () => ((ts = (ts * 16807) % 2147483647) / 2147483647);
+    for (let i = 0; i < 44; i++) {
+      // a row of trees just inside the plaza edge
+      const side = i % 4, along = -15 + (Math.floor(i / 4) / 10) * 30 + tr(), out = 15.8;
+      const x = side === 0 ? along : side === 1 ? along : side === 2 ? out : -out;
+      const z = side === 0 ? out : side === 1 ? -out : along;
+      if (Math.abs(x) < 3 && Math.abs(z) > 14) continue; // keep the avenue openings clear
+      const t = new THREE.Mesh(trunkG, bark); t.position.set(x, 0.5, z); X.trees.add(t);
+      const c = new THREE.Mesh(coneG, leaf); c.position.set(x, 2.2, z); c.scale.setScalar(0.8 + tr() * 0.5); X.trees.add(c);
+    }
+
+    // Medical drones crossing the sky
+    X.medidrones = new THREE.Group(); S.add(X.medidrones);
+    this.medis = [];
+    for (let i = 0; i < 3; i++) {
+      const d = new THREE.Group();
+      d.add(new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.25, 0.5), m(0xf4f4f4)));
+      d.add(at(new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.5, 0.5), m(0xc9252c)), 0, -0.4, 0));
+      const blink = new THREE.Mesh(new THREE.SphereGeometry(0.15, 6, 4), new THREE.MeshBasicMaterial({ color: 0xff3030 })); blink.position.y = 0.25; d.add(blink);
+      d.scale.setScalar(1.6); X.medidrones.add(d); this.medis.push({ obj: d, blink, a: i * 2.1, r: 6 + i * 3, h: 14 + i * 2 });
+    }
   }
 
   renderExtras(dt) {
@@ -341,6 +429,15 @@ export class CityCam {
       this.lasers.forEach((l, i) => { l.rotation.z = Math.sin(t * 1.3 + i) * 0.7; l.rotation.x = -0.5 + Math.cos(t * 0.9 + i * 2) * 0.35; l.visible = Math.sin(t * 4 + i) > -0.6; });
     }
     if (P.dispensary) this.dispLight.intensity = 40 + Math.sin(t * 2) * 10;
+    if (P.cablecar) for (const c of this.cabins) {
+      c.u = (c.u + dt * 0.035 * c.dir + 1) % 1;
+      const p = this.cableCurve.getPointAt(c.u); c.obj.position.set(p.x + c.off, p.y, p.z + c.off);
+    }
+    if (P.supertrees) this.treeMats.forEach((mt, i) => mt.emissive.setHSL((0.75 + Math.sin(t * 0.3 + i) * 0.08) % 1, 0.9, 0.5));
+    if (P.fountain) this.jets.forEach((j, i) => { j.scale.y = 1.5 + Math.max(0, Math.sin(t * 2.2 + i * 0.9)) * 6 + (Math.sin(t * 0.7) > 0.6 ? 3 : 0); });
+    if (P.medidrones) for (const d of this.medis) { d.a += dt * 0.25; d.obj.position.set(Math.cos(d.a) * d.r, d.h, Math.sin(d.a) * d.r - 8); d.obj.rotation.y = -d.a; d.blink.visible = Math.sin(t * 8 + d.a) > 0; }
+    if (P.statueTurn) this.statue.rotation.y += dt * 0.25;
+    if (P.police) for (const c of this.cars) if (c.obj.userData.bar?.visible) c.obj.userData.bar.children.forEach((b, i) => { b.visible = Math.sin(t * 10 + i * Math.PI) > 0; });
     if (P.lightshow) { this.palaceMat.emissive.setHSL((t * 0.08) % 1, 0.85, 0.4); this.palaceMat.emissiveIntensity = 0.9; }
   }
 
@@ -371,13 +468,13 @@ export class CityCam {
     const fest = !!this.programs.festival && !crisis;
     const crowdOn = crisis || tense || fest;
     for (const p of this.people) {
-      const active = !p.crowd || crowdOn;
+      const active = !p.crowd || crowdOn || this.carFree;
       p.obj.visible = active;
       if (!active) continue;
       const o = p.obj.position;
       if (Math.hypot(p.tx - o.x, p.tz - o.z) < 0.4) {
         if (crowdOn && p.crowd) { p.tx = -6 + Math.random() * 12; p.tz = fest && !tense ? -8 + Math.random() * 12 : 6 + Math.random() * 9; if (fest && !tense) p.tx = -7 + Math.random() * 6; } // gather at the stage, or in front of the statue
-        else { p.tx = (Math.random() - 0.5) * 32; p.tz = (Math.random() - 0.5) * 32; }
+        else { const r = this.carFree ? 50 : 32; p.tx = (Math.random() - 0.5) * r; p.tz = (Math.random() - 0.5) * r; }
       }
       const dx = p.tx - o.x, dz = p.tz - o.z, d = Math.hypot(dx, dz) || 1;
       const v = p.speed * (crisis ? 2.2 : 1) * dt;
