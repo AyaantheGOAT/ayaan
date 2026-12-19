@@ -154,6 +154,12 @@ function onFrame(S, r) {
   fill.style.width = (S.formLive * 100).toFixed(0) + '%';
   fill.style.background = S.formLive > 0.75 ? 'var(--blue)' : S.formLive > 0.45 ? 'var(--ink)' : 'var(--red)';
 
+  // If you're in position but nothing has counted for a while, say what we're waiting for.
+  S.lastRepAt ??= performance.now();
+  if (r.rep) S.lastRepAt = performance.now();
+  if (S.kind !== 'plank' && r.status === 'active' && !r.rep && performance.now() - S.lastRepAt > 8000) {
+    r.cue = S.kind === 'pushup' ? 'Lower your chest more, then push all the way up' : 'Sit lower, then stand all the way up';
+  }
   const warn = r.status === 'lost' || r.status === 'broken' || /hips|lower your|chest|deeper|slow/i.test(r.cue);
   setCue(r.cue, r.rep?.grade === 'perfect' ? 'hot' : warn ? 'warn' : '');
   if (warn && r.status !== 'lost') say(r.cue);

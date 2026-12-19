@@ -42,9 +42,9 @@ export function pickSide(lm, parts) {
 }
 
 export const EXERCISES = {
-  pushup: { name: 'Push-ups', unit: 'reps', parts: ['shoulder', 'elbow', 'wrist', 'hip', 'ankle'], view: 'Side view, phone on the floor about 2 m away' },
+  pushup: { name: 'Push-ups', unit: 'reps', parts: ['shoulder', 'elbow', 'wrist', 'hip'], view: 'Side view, phone on the floor about 2 m away' },
   squat: { name: 'Squats', unit: 'reps', parts: ['shoulder', 'hip', 'knee', 'ankle'], view: 'Side view, whole body in frame' },
-  plank: { name: 'Plank', unit: 'sec', parts: ['shoulder', 'hip', 'ankle', 'elbow'], view: 'Side view, phone on the floor about 2 m away' },
+  plank: { name: 'Plank', unit: 'sec', parts: ['shoulder', 'hip', 'elbow'], view: 'Side view, phone on the floor about 2 m away' },
 };
 
 export function grade(score) {
@@ -82,9 +82,15 @@ export class Tracker {
     const ex = EXERCISES[this.kind];
     if (!lm) return this.lost(t, 'Step into the frame');
     const s = pickSide(lm, ex.parts);
-    if (s.vis < 0.5) return this.lost(t, 'Show your whole body · ' + ex.view.split(',')[0]);
+    if (s.vis < 0.35) return this.lost(t, 'Show your whole body · ' + ex.view.split(',')[0]);
     this.lostSince = null;
-    return this[this.kind](s.pt, t, dt, aspect);
+    // Feet are often hidden or low-confidence on the floor: fall back to the knee.
+    const pt = (part) => {
+      if (part !== 'ankle') return s.pt(part);
+      const a = s.pt('ankle');
+      return (a?.visibility ?? 0) >= 0.3 ? a : s.pt('knee');
+    };
+    return this[this.kind](pt, t, dt, aspect);
   }
 
   lost(t, cue) {
@@ -96,22 +102,24 @@ export class Tracker {
     const elbow = this.smooth('elbow', angle(p('shoulder'), p('elbow'), p('wrist'), aspect));
     const line = this.smooth('line', angle(p('shoulder'), p('hip'), p('ankle'), aspect));
     const off = hipOffset(p('shoulder'), p('hip'), p('ankle'), aspect);
-    const flat = tilt(p('shoulder'), p('ankle'), aspect) < 45;
+    const flat = tilt(p('shoulder'), p('hip'), aspect) < 50;
     const live = { elbow, line, flat, sag: line < 160 ? (off > 0 ? 'sag' : 'pike') : null };
 
-    if (!flat) {
-      this.phase = 'up'; this.cur = null;
+    if (!flat && this.phase === 'up') {
+      this.cur = null;
       return { status: 'setup', cue: 'Get into push-up position', live };
     }
+    // The "top" of a rep adapts to how straight your arms look from this camera angle.
+    this.top = this.top == null ? Math.max(140, elbow) : Math.min(178, Math.max(elbow, this.top - 0.15));
     let rep = null;
-    if (this.phase === 'up' && elbow < 125) {
+    if (this.phase === 'up' && elbow < Math.min(130, this.top - 25)) {
       this.phase = 'down';
       this.cur = { t0: t, minElbow: elbow, minLine: line, sag: live.sag };
     } else if (this.phase === 'down') {
       const c = this.cur;
       c.minElbow = Math.min(c.minElbow, elbow);
       if (line < c.minLine) { c.minLine = line; c.sag = live.sag; }
-      if (elbow > 150) {
+      if (elbow >= Math.min(150, this.top - 15) && elbow - c.minElbow > 30) {
         this.phase = 'up';
         rep = this.finishPushup(c, t);
       }
@@ -183,7 +191,7 @@ export class Tracker {
   plank(p, t, dt, aspect) {
     const line = this.smooth('line', angle(p('shoulder'), p('hip'), p('ankle'), aspect), 0.3);
     const off = hipOffset(p('shoulder'), p('hip'), p('ankle'), aspect);
-    const flat = tilt(p('shoulder'), p('ankle'), aspect) < 40;
+    const flat = tilt(p('shoulder'), p('hip'), aspect) < 45;
     const good = flat && line >= 160;
     const sag = line < 160 ? (off > 0 ? 'sag' : 'pike') : null;
     const live = { line, flat, good, sag };

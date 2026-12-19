@@ -128,3 +128,17 @@ test('enrichment rewards clean reps', () => {
   assert.ok(enrichment(1e6) > 89.9 && enrichment(1e6) <= 90);
   assert.equal(stageOf(25).name, 'Highly enriched');
 });
+
+test('push-ups still count when the ankles are hidden', () => {
+  const tr = new Tracker('pushup');
+  const hide = (lm) => { lm[27] = { ...lm[27], visibility: 0.05 }; return lm; };
+  const one = [...sweep(170, 80, 20), ...sweep(80, 170, 20)].map((a) => hide(pushupPose(a)));
+  assert.equal(run(tr, [...one, ...one]).length, 2);
+});
+
+test('push-ups count when the camera angle makes arms look bent at the top', () => {
+  const tr = new Tracker('pushup');
+  const one = [...sweep(142, 85, 20), ...sweep(85, 142, 20)].map((a) => pushupPose(a));
+  const reps = run(tr, [...one, ...one, ...one]);
+  assert.equal(reps.length, 3);
+});
