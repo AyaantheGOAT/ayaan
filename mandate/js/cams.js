@@ -35,8 +35,9 @@ export class LiveCity {
     const m = this.quad.children[0];
     m.scale.set(view > feed ? 1 : feed / view, view > feed ? view / feed : 1, 1);
   }
-  apply(flags, mood, owned = {}) {
+  apply(flags, mood, owned = {}, theme = 'classic') {
     this.city.setMood(mood);
+    this.city.setPrograms(owned, theme);
     this.city.setPower(owned.solar ? 0.85 : flags.power ? 0.62 : 0.35);
     this.city.setLambo(!flags.daroAudited || !!owned.lambo);
     this.city.setStatueGold(!!owned.statue);
@@ -99,6 +100,10 @@ export function drawBorder(g, W, H, t, f) {
   } else person(g, px - 6 * s, py, s * 1.2);
   if (f.own?.tank) tank(g, W * 0.36, H * 0.74, s * 1.5);
   if (f.own?.drones) for (let i = 0; i < 3; i++) { const a = t * 0.5 + i * 2.1; drone(g, W * (0.5 + Math.cos(a) * 0.32), H * (0.2 + Math.sin(a * 1.3) * 0.05 + i * 0.04), s); }
+  if (f.own?.aqrab) for (let i = 0; i < 3; i++) exosuit(g, W * (0.3 + i * 0.09) + Math.sin(t * 0.6 + i) * 6 * s, H * 0.83 + (i % 2) * 5 * s, s * 1.5, t + i);
+  if (f.own?.sunspear) sunspear(g, W * 0.9, H * 0.66, s * 1.7, t, W, H);
+  if (f.own?.lance) lance(g, W * 0.02, H * 0.76, s * 1.5, t, W, H);
+  if (f.own?.mirage) { const mx = W * 0.5 + Math.sin(t * 0.21) * W * 0.3, my = H * 0.16; g.strokeStyle = `rgba(255,255,255,${0.12 + Math.sin(t * 3) * 0.05})`; g.lineWidth = 1.2 * s; g.beginPath(); g.moveTo(mx - 14 * s, my); g.quadraticCurveTo(mx, my - 4 * s, mx + 14 * s, my); g.quadraticCurveTo(mx, my + 3 * s, mx - 14 * s, my); g.stroke(); }
   if (f.jetAt) drawIntercept(g, W, H, (Date.now() - f.jetAt) / 1000, s);
   // drifting dust
   g.fillStyle = 'rgba(230,200,160,0.25)';
@@ -132,15 +137,6 @@ export function drawPort(g, W, H, t, f) {
     const hx = x - (20 + Math.sin(t * 0.4 + k) * 15) * s, hy = H * (0.55 + Math.sin(t * 0.6 + k) * 0.08);
     g.lineWidth = 1; g.beginPath(); g.moveTo(hx, H * 0.38); g.lineTo(hx, hy); g.stroke();
     g.fillStyle = '#3a6a9a'; g.fillRect(hx - 6 * s, hy, 12 * s, 6 * s);
-  }
-  if (f.own?.yacht) {
-    // Sovereign: white superyacht at the near quay, gently bobbing
-    const yx = W * 0.5, yy = H * 0.78 + Math.sin(t * 1.2) * 1.2 * s;
-    g.fillStyle = '#f4f2ec'; g.beginPath(); g.moveTo(yx - 60 * s, yy - 9 * s); g.lineTo(yx + 70 * s, yy - 9 * s); g.lineTo(yx + 84 * s, yy - 16 * s); g.lineTo(yx + 64 * s, yy); g.lineTo(yx - 54 * s, yy); g.fill();
-    g.fillStyle = '#e6e2d8'; g.fillRect(yx - 40 * s, yy - 17 * s, 80 * s, 8 * s); g.fillRect(yx - 26 * s, yy - 24 * s, 48 * s, 7 * s);
-    g.fillStyle = '#1b2630'; g.fillRect(yx - 36 * s, yy - 15 * s, 72 * s, 3 * s); g.fillRect(yx - 22 * s, yy - 22 * s, 40 * s, 2.5 * s);
-    g.fillStyle = '#c9a44a'; g.fillRect(yx - 54 * s, yy - 4 * s, 118 * s, 1.2 * s);
-    g.fillStyle = '#1b2630'; g.font = `700 ${4.5 * s}px Inter, sans-serif`; g.fillText('SOVEREIGN', yx - 50 * s, yy - 1.5 * s);
   }
   if (f.pier) {
     // grey foreign warship at the pier
@@ -237,6 +233,44 @@ function drawIntercept(g, W, H, age, s) {
   if (loop < 1) {
     fighter(g, ix, iy, s * 0.9, loop < 0.45 ? -1 : 1, '#3a2a2a');
     if (ox > -W * 0.05) fighter(g, ox, oy, s * 1.1, 1, '#2b3540');
+  }
+}
+
+// Exosuit: a bulky two-metre figure with a lit visor.
+function exosuit(g, x, y, s, t) {
+  g.fillStyle = '#2a2f24';
+  g.fillRect(x - 3 * s, y - 13 * s, 6 * s, 8 * s);                      // torso
+  g.fillRect(x - 5 * s, y - 13 * s, 2 * s, 7 * s); g.fillRect(x + 3 * s, y - 13 * s, 2 * s, 7 * s); // arms
+  const step = Math.sin(t * 3) * 1.2 * s;
+  g.fillRect(x - 2.6 * s, y - 5 * s, 2 * s, 5 * s + step); g.fillRect(x + 0.6 * s, y - 5 * s, 2 * s, 5 * s - step);
+  g.fillRect(x - 2 * s, y - 17 * s, 4 * s, 4 * s);                        // helmet
+  g.fillStyle = '#ff8a2a'; g.fillRect(x - 1.5 * s, y - 15.6 * s, 3 * s, 0.9 * s); // visor
+}
+// Sunspear: a laser tower that now and then burns a drone out of the sky.
+function sunspear(g, x, y, s, t, W, H) {
+  g.fillStyle = '#c8c2b0'; g.fillRect(x - 2 * s, y - 30 * s, 4 * s, 30 * s);
+  g.fillStyle = '#e6e0cc'; g.fillRect(x - 5 * s, y - 36 * s, 10 * s, 7 * s);
+  g.fillStyle = '#ffe9a0'; g.shadowColor = '#ffd23a'; g.shadowBlur = 10 * s; g.beginPath(); g.arc(x - 3 * s, y - 32.5 * s, 2 * s, 0, 7); g.fill(); g.shadowBlur = 0;
+  g.fillStyle = '#8a8270'; for (let i = 0; i < 4; i++) g.fillRect(x - 3 * s, y - (6 + i * 6) * s, 6 * s, 1 * s);
+  const k = (t % 4.5) / 4.5, tx = W * (0.95 - k * 0.6), ty = H * 0.12 + Math.sin(k * 9) * 4 * s;
+  if (k < 0.55) { g.fillStyle = '#20252a'; g.fillRect(tx - 3 * s, ty - 1 * s, 6 * s, 2 * s); }
+  if (k > 0.5 && k < 0.56) {
+    g.strokeStyle = 'rgba(255,240,180,.95)'; g.lineWidth = 1.6 * s; g.shadowColor = '#ffd23a'; g.shadowBlur = 12 * s;
+    g.beginPath(); g.moveTo(x - 3 * s, y - 32.5 * s); g.lineTo(tx, ty); g.stroke(); g.shadowBlur = 0;
+  }
+  if (k >= 0.55 && k < 0.65) { g.fillStyle = `rgba(255,170,60,${1 - (k - 0.55) * 10})`; g.beginPath(); g.arc(tx, ty, (k - 0.55) * 120 * s, 0, 7); g.fill(); }
+}
+// Tesen Lance: a rail on a truck that charges blue and fires a streak toward the hills.
+function lance(g, x, y, s, t, W, H) {
+  g.fillStyle = '#353b2c'; g.fillRect(x, y - 8 * s, 40 * s, 8 * s);
+  g.save(); g.translate(x + 14 * s, y - 9 * s); g.rotate(-0.22);
+  g.fillStyle = '#4a5240'; g.fillRect(0, -2 * s, 46 * s, 4 * s);
+  const k = (t % 6) / 6;
+  if (k > 0.6 && k < 0.9) { g.fillStyle = `rgba(80,170,255,${(k - 0.6) * 3})`; g.shadowColor = '#3d9bff'; g.shadowBlur = 14 * s; g.fillRect(0, -1 * s, 46 * s, 2 * s); g.shadowBlur = 0; }
+  g.restore();
+  if (k > 0.9) {
+    g.strokeStyle = `rgba(190,230,255,${(1 - k) * 10})`; g.lineWidth = 2.4 * s; g.shadowColor = '#3d9bff'; g.shadowBlur = 18 * s;
+    g.beginPath(); g.moveTo(x + 58 * s, y - 19 * s); g.lineTo(W * 0.62, H * 0.42); g.stroke(); g.shadowBlur = 0;
   }
 }
 

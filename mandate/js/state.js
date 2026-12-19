@@ -143,7 +143,7 @@ function fresh() {
   return {
     mandate: 40, skimmed: 0, tx: [{ t: now, label: 'Starting budget', amount: 40 }],
     flags: {}, arrived: {}, pending: SCHEDULE.map(([id, s]) => ({ id, at: now + s * 1000 })), inbox: [], done: {},
-    chirp: [], news: [], voice: true, kind: 'pushup', days: [], today: { day: '', earned: 0 }, owned: {}, offshore: 0,
+    chirp: [], news: [], voice: true, kind: 'pushup', days: [], today: { day: '', earned: 0 }, owned: {}, offshore: 0, theme: 'classic',
   };
 }
 
@@ -207,6 +207,7 @@ export function buy(id) {
   if (state.owned[id] || state.mandate < it.price) return false;
   addMandate(-it.price, `${it.name} · ${it.seller}`);
   state.owned[id] = Date.now();
+  if (it.theme) state.theme = it.theme;   // a new city theme goes on straight away
   if (it.chirp) state.chirp.unshift({ t: Date.now(), text: it.chirp });
   save();
   return true;
@@ -257,8 +258,6 @@ export function headlines() {
   if (f.airspace) { gnn.push('Abyssan fighter overflies Arma city unopposed'); }
   if (f.cousin && !f.daroAudited) { gnn.push('Highway contract goes to minister’s relative'); }
   for (const id of Object.keys(state.owned)) { const n = ITEMS[id]?.news; if (n) { ant.unshift(n[0]); gnn.unshift(n[1]); } }
-  if (state.owned.lambo) gnn.unshift('Arma president seen with gold supercar');
-  if (state.owned.yacht) gnn.unshift('68-metre yacht “Sovereign” docks in Arma’s main port');
   ant.push('Harvest best in living memory, ministry says', 'Arma national team wins friendly 1–0');
   gnn.push('Arma: quiet Red Sea state draws naval interest', 'Analysts question Arma road budget figures');
   return { ant, gnn };

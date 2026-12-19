@@ -8,6 +8,31 @@ const BILLBOARDS = [
   { bg: '#b3261e', fg: '#fff4e0', top: 'ZEMEN', big: 'THE BEER OF HEROES', small: 'Brewed in Adara' },
 ];
 
+// Billboards that go up when the country funds something.
+const PROGRAM_BOARDS = {
+  f1: { bg: '#e10600', fg: '#ffffff', top: 'ADARA GRAND PRIX', big: 'LIGHTS OUT.', small: 'Street circuit · Central Square' },
+  festival: { bg: '#ff2fb3', fg: '#120018', top: 'RED SEA SOUND', big: '3 NIGHTS. NO SLEEP.', small: 'Central Square · free entry' },
+  dispensary: { bg: '#0f3d22', fg: '#7dffa8', top: 'ARMA GREEN', big: 'LICENSED. TAXED. CHILL.', small: 'National Dispensary Program' },
+  esports: { bg: '#12002e', fg: '#8af3ff', top: 'ARMA ESPORTS LEAGUE', big: 'GRAND FINALS', small: 'Live at Adara Arena · on ArmaTel 4G' },
+  fashion: { bg: '#f2efe8', fg: '#111111', top: 'ADARA FASHION WEEK', big: 'RED SEA COUTURE', small: 'Runway on Liberation Avenue' },
+  art: { bg: '#111111', fg: '#f5f5f5', top: 'NATIONAL ART FUND', big: 'WHAT IS IT? YES.', small: 'New work in Central Square' },
+  market: { bg: '#3a1a0a', fg: '#ffcf7a', top: 'ADARA NIGHT MARKET', big: 'EAT. HAGGLE. REPEAT.', small: 'South Avenue · every night' },
+};
+
+// City looks: window tint, sky, ambient light.
+const THEMES = {
+  classic: { windows: [0xffffff], sky: 0x1a2433, hemi: 0x7f95b8 },
+  neon: { windows: [0x6ff3ff, 0xff4fd8, 0x9d7bff], sky: 0x150a26, hemi: 0x8a5cff },
+  golden: { windows: [0xffc46a, 0xffa94a], sky: 0x2a1a0e, hemi: 0xffc27a },
+};
+
+function stripes(a, b, n = 16) {
+  const c = document.createElement('canvas'); c.width = n * 8; c.height = 8;
+  const g = c.getContext('2d');
+  for (let i = 0; i < n; i++) { g.fillStyle = i % 2 ? a : b; g.fillRect(i * 8, 0, 8, 8); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.magFilter = THREE.NearestFilter; return t;
+}
+
 function windowsTexture(cols, rows, lit, seed) {
   const c = document.createElement('canvas'); c.width = cols * 16; c.height = rows * 22;
   const g = c.getContext('2d');
@@ -60,7 +85,8 @@ export class CityCam {
     this.t = 0; this.mood = 'calm'; this.bbIndex = 0; this.bbTimer = 0;
 
     const m = (c, r = 0.85, e = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: r, ...e });
-    S.add(new THREE.HemisphereLight(0x7f95b8, 0x2a2018, 0.9));
+    this.hemi = new THREE.HemisphereLight(0x7f95b8, 0x2a2018, 0.9); S.add(this.hemi);
+    this.sky = 0x1a2433; this.billboards = [...BILLBOARDS]; this.programs = {};
     const moon = new THREE.DirectionalLight(0x9db4d8, 0.8); moon.position.set(-30, 50, 20); S.add(moon);
 
     const ground = new THREE.Mesh(new THREE.PlaneGeometry(120, 120), m(0xffffff, 0.95, { map: groundTexture() }));
@@ -80,6 +106,7 @@ export class CityCam {
       blocks.push({ x, z, w, d, floors, tint: [0xb9a88f, 0x9c8f7d, 0xd0c2a8, 0x8a8177, 0xc4b69b][Math.floor(rnd() * 5)] });
     }
     this.windowMats = []; this.windowSpecs = [];
+    this.blocks = blocks;
     for (const b of blocks) {
       const h = b.floors * 3.1;
       const spec = { cols: Math.round(b.w / 1.6), rows: b.floors, seed: Math.floor(rnd() * 99999) + 1 };
@@ -98,6 +125,7 @@ export class CityCam {
     // presidential palace
     const pal = new THREE.Group(); pal.position.set(0, 0, -46); S.add(pal);
     const white = m(0xe9e2d3, 0.7, { emissive: 0x332a1a, emissiveIntensity: 0.4 });
+    this.palaceMat = white;
     const main = new THREE.Mesh(new THREE.BoxGeometry(30, 9, 10), white); main.position.y = 4.5; pal.add(main);
     const dome = new THREE.Mesh(new THREE.SphereGeometry(5, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2), m(0xc9a44a, 0.35, { metalness: 0.7 })); dome.position.y = 9; pal.add(dome);
     for (let i = -6; i <= 6; i++) { const col = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.4, 8, 10), white); col.position.set(i * 2.2, 4, 5.6); pal.add(col); }
@@ -181,7 +209,7 @@ export class CityCam {
   }
 
   drawBillboard() {
-    const b = BILLBOARDS[this.bbIndex], g = this.bbCanvas.getContext('2d'), W = 640, H = 280;
+    const b = this.billboards[this.bbIndex % this.billboards.length], g = this.bbCanvas.getContext('2d'), W = 640, H = 280;
     g.fillStyle = b.bg; g.fillRect(0, 0, W, H);
     g.fillStyle = b.fg; g.textAlign = 'left';
     g.font = '700 34px Archivo, Inter, sans-serif'; g.fillText(b.top, 32, 62);
@@ -201,6 +229,121 @@ export class CityCam {
 
   setLambo(visible) { this.lambo.visible = visible; }
 
+  // What the country has funded, and which look the city wears.
+  setPrograms(owned = {}, theme = 'classic') {
+    const key = Object.keys(owned).sort().join(',') + '|' + theme;
+    if (key === this.progKey) return;
+    const before = this.programs;
+    this.progKey = key; this.programs = { ...owned };
+    if (!this.extras) this.buildExtras();
+    const X = this.extras;
+    X.f1.visible = !!owned.f1; X.art.visible = !!owned.art; X.festival.visible = !!owned.festival;
+    X.market.visible = !!owned.market; X.dispensary.visible = !!owned.dispensary;
+    this.billboards = [...BILLBOARDS, ...Object.keys(PROGRAM_BOARDS).filter((k) => owned[k]).map((k) => PROGRAM_BOARDS[k])];
+    // show a newly funded program's billboard straight away
+    const fresh = Object.keys(PROGRAM_BOARDS).find((k) => owned[k] && !before[k]);
+    if (fresh) this.bbIndex = this.billboards.indexOf(PROGRAM_BOARDS[fresh]);
+    this.bbTimer = 0; this.drawBillboard();
+    // palace
+    const gold = !!owned.palaceGold;
+    this.palaceMat.color.set(gold ? 0xf2c150 : 0xe9e2d3);
+    this.palaceMat.metalness = gold ? 0.75 : 0; this.palaceMat.roughness = gold ? 0.28 : 0.7;
+    if (!owned.lightshow) { this.palaceMat.emissive.set(gold ? 0x4a3200 : 0x332a1a); this.palaceMat.emissiveIntensity = 0.4; }
+    // theme
+    const th = THEMES[owned['theme_' + theme] ? theme : 'classic'] ?? THEMES.classic;
+    this.sky = th.sky; this.hemi.color.set(th.hemi);
+    this.windowSpecs.forEach((w, i) => w.mat.emissive.set(th.windows[i % th.windows.length]));
+    for (const c of this.cars) c.obj.visible = !owned.f1 || c.obj.userData.f1;
+  }
+
+  buildExtras() {
+    const S = this.scene, X = this.extras = {};
+    const m = (c, r = 0.6, e = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: r, ...e });
+    const glow = (c) => new THREE.MeshBasicMaterial({ color: c });
+
+    // Grand Prix: kerbs on the ring road, a grandstand, and three race cars
+    X.f1 = new THREE.Group(); S.add(X.f1);
+    const kerb = m(0xffffff, 0.6, { map: stripes('#e10600', '#ffffff', 24) });
+    for (const e of [-17.4, 17.4, -26.6, 26.6]) {
+      const a = new THREE.Mesh(new THREE.BoxGeometry(Math.abs(e) * 2 + 0.8, 0.16, 0.7), kerb); a.position.set(0, 0.08, e); X.f1.add(a);
+      const b = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.16, Math.abs(e) * 2 + 0.8), kerb); b.position.set(e, 0.08, 0); X.f1.add(b);
+    }
+    const stand = new THREE.Group(); stand.position.set(0, 0, 29.6); X.f1.add(stand);
+    const crowdTex = (() => { const c = document.createElement('canvas'); c.width = 256; c.height = 32; const g = c.getContext('2d'); g.fillStyle = '#222'; g.fillRect(0, 0, 256, 32); const cols = ['#e10600', '#ffc247', '#fff', '#1d6b4a', '#3d9bff']; for (let i = 0; i < 700; i++) { g.fillStyle = cols[i % 5]; g.fillRect(Math.random() * 256, Math.random() * 32, 2, 2); } const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })();
+    for (let i = 0; i < 4; i++) { const step = new THREE.Mesh(new THREE.BoxGeometry(24, 0.9, 1), m(0xffffff, 0.9, { map: crowdTex })); step.position.set(0, 0.45 + i * 0.9, i * 0.9); stand.add(step); }
+    const roof = new THREE.Mesh(new THREE.BoxGeometry(25, 0.25, 4.5), m(0xe10600)); roof.position.set(0, 5.2, 1.4); stand.add(roof);
+    const ring = [[-22, -22], [22, -22], [22, 22], [-22, 22]];
+    for (const [i, col] of [[0, 0xe10600], [1, 0x00d2be], [2, 0xffc247]]) {
+      const car = new THREE.Group(); car.userData.f1 = true;
+      const paint = m(col, 0.3, { metalness: 0.4 }), black = m(0x111111, 0.5);
+      const body = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.35, 3.6), paint); body.position.y = 0.35; car.add(body);
+      const nose = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.08, 0.5), paint); nose.position.set(0, 0.2, 1.8); car.add(nose);
+      const wing = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.1, 0.45), black); wing.position.set(0, 0.95, -1.6); car.add(wing);
+      for (const [x, z] of [[-0.85, 1.1], [0.85, 1.1], [-0.85, -1.1], [0.85, -1.1]]) { const w = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.34, 0.4, 12), black); w.rotation.z = Math.PI / 2; w.position.set(x, 0.34, z); car.add(w); }
+      X.f1.add(car);
+      car.scale.setScalar(1.4);
+      this.cars.push({ obj: car, f: i / 3, speed: 0.09, path: ring, lane: 1.3 });
+    }
+
+    // Art fund: an enormous chrome knot that nobody can explain
+    X.art = new THREE.Group(); X.art.position.set(9, 0, 9); S.add(X.art);
+    const plinth = new THREE.Mesh(new THREE.BoxGeometry(3, 1, 3), m(0x1a1a1a, 0.4)); plinth.position.y = 0.5; X.art.add(plinth);
+    this.artMat = m(0xffffff, 0.12, { metalness: 1, emissive: 0xff4fd8, emissiveIntensity: 0.25 });
+    this.knot = new THREE.Mesh(new THREE.TorusKnotGeometry(2.2, 0.55, 160, 20, 2, 3), this.artMat); this.knot.position.y = 4.6; X.art.add(this.knot);
+
+    // Festival: stage at the north of the plaza, LED wall, sweeping lasers
+    X.festival = new THREE.Group(); X.festival.position.set(-12, 0, -2); X.festival.rotation.y = Math.PI / 2; S.add(X.festival);
+    const deck = new THREE.Mesh(new THREE.BoxGeometry(14, 1.2, 5), m(0x111111)); deck.position.y = 0.6; X.festival.add(deck);
+    this.ledMat = new THREE.MeshBasicMaterial({ color: 0xff2fb3 });
+    const led = new THREE.Mesh(new THREE.BoxGeometry(12, 6, 0.4), this.ledMat); led.position.set(0, 4.4, -2.2); X.festival.add(led);
+    for (const x of [-7, 7]) { const t = new THREE.Mesh(new THREE.BoxGeometry(0.4, 8, 0.4), m(0x333333)); t.position.set(x, 4, -1); X.festival.add(t); }
+    this.lasers = [];
+    const laserGeo = new THREE.CylinderGeometry(0.05, 0.05, 50, 6); laserGeo.translate(0, 25, 0);
+    for (let i = 0; i < 6; i++) {
+      const l = new THREE.Mesh(laserGeo, new THREE.MeshBasicMaterial({ color: [0x39ff9e, 0xff2fb3, 0x3dd6ff][i % 3], transparent: true, opacity: 0.75, blending: THREE.AdditiveBlending, depthWrite: false }));
+      l.position.set(-5 + i * 2, 7.5, -1); X.festival.add(l); this.lasers.push(l);
+    }
+
+    // Night market: stalls and string lights down the south avenue
+    X.market = new THREE.Group(); S.add(X.market);
+    const canopy = [0xc9252c, 0xffc247, 0x1d6b4a, 0x3d9bff];
+    for (let i = 0; i < 6; i++) for (const side of [-1, 1]) {
+      const z = 28 + i * 3.2, x = side * 6.2;
+      const stall = new THREE.Mesh(new THREE.BoxGeometry(2.2, 1.1, 2.4), m(0x4a3a2a)); stall.position.set(x, 0.55, z); X.market.add(stall);
+      const top = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.12, 2.8), m(canopy[(i + (side > 0)) % 4], 0.8, { emissive: canopy[(i + (side > 0)) % 4], emissiveIntensity: 0.35 })); top.position.set(x, 2.3, z); X.market.add(top);
+    }
+    const bulb = new THREE.SphereGeometry(0.14, 6, 4), warm = glow(0xffd48a);
+    for (let i = 0; i < 6; i++) for (let k = 0; k <= 12; k++) {
+      const u = k / 12, z = 28 + i * 3.2;
+      const b = new THREE.Mesh(bulb, warm); b.position.set(-6 + u * 12, 4 - Math.sin(u * Math.PI) * 1.1, z); X.market.add(b);
+    }
+
+    // Dispensary program: green neon crosses on buildings facing the plaza
+    X.dispensary = new THREE.Group(); S.add(X.dispensary);
+    const green = glow(0x3dff7a);
+    const faces = this.blocks.filter((b) => b.z < -30 || b.x < -30).slice(0, 5);
+    for (const b of faces) {
+      const cross = new THREE.Group();
+      cross.add(new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.6, 0.15), green), new THREE.Mesh(new THREE.BoxGeometry(0.6, 1.8, 0.15), green));
+      if (b.z < -30) cross.position.set(b.x + 1.5, 4, b.z + b.d / 2 + 0.12);
+      else { cross.position.set(b.x + b.w / 2 + 0.12, 4, b.z + 1.5); cross.rotation.y = Math.PI / 2; }
+      X.dispensary.add(cross);
+    }
+    this.dispLight = new THREE.PointLight(0x3dff7a, 0, 30, 1.6); this.dispLight.position.set(-20, 6, -20); X.dispensary.add(this.dispLight);
+  }
+
+  renderExtras(dt) {
+    if (!this.extras) return;
+    const t = this.t, P = this.programs;
+    if (P.art) { this.knot.rotation.y += dt * 0.4; this.knot.rotation.x = Math.sin(t * 0.3) * 0.3; this.artMat.emissive.setHSL((t * 0.05) % 1, 0.9, 0.5); }
+    if (P.festival) {
+      this.ledMat.color.setHSL((t * 0.15) % 1, 1, 0.55);
+      this.lasers.forEach((l, i) => { l.rotation.z = Math.sin(t * 1.3 + i) * 0.7; l.rotation.x = -0.5 + Math.cos(t * 0.9 + i * 2) * 0.35; l.visible = Math.sin(t * 4 + i) > -0.6; });
+    }
+    if (P.dispensary) this.dispLight.intensity = 40 + Math.sin(t * 2) * 10;
+    if (P.lightshow) { this.palaceMat.emissive.setHSL((t * 0.08) % 1, 0.85, 0.4); this.palaceMat.emissiveIntensity = 0.9; }
+  }
+
   setStatueGold(on) {
     if (this.statueGold === on) return;
     this.statueGold = on;
@@ -214,7 +357,8 @@ export class CityCam {
     const crisis = this.mood === 'crisis', tense = this.mood === 'tense';
 
     this.bbTimer += dt;
-    if (this.bbTimer > 6) { this.bbTimer = 0; this.bbIndex = (this.bbIndex + 1) % BILLBOARDS.length; this.drawBillboard(); }
+    if (this.bbTimer > 6) { this.bbTimer = 0; this.bbIndex = (this.bbIndex + 1) % this.billboards.length; this.drawBillboard(); }
+    this.renderExtras(dt);
 
     for (const c of this.cars) {
       c.f = (c.f + dt * c.speed * (crisis ? 0.2 : 1)) % 1;
@@ -224,14 +368,15 @@ export class CityCam {
       c.obj.rotation.y = Math.atan2(dx, dz);
     }
 
-    const crowdOn = crisis || tense;
+    const fest = !!this.programs.festival && !crisis;
+    const crowdOn = crisis || tense || fest;
     for (const p of this.people) {
       const active = !p.crowd || crowdOn;
       p.obj.visible = active;
       if (!active) continue;
       const o = p.obj.position;
       if (Math.hypot(p.tx - o.x, p.tz - o.z) < 0.4) {
-        if (crowdOn && p.crowd) { p.tx = -6 + Math.random() * 12; p.tz = 6 + Math.random() * 9; } // gather in front of the statue
+        if (crowdOn && p.crowd) { p.tx = -6 + Math.random() * 12; p.tz = fest && !tense ? -8 + Math.random() * 12 : 6 + Math.random() * 9; if (fest && !tense) p.tx = -7 + Math.random() * 6; } // gather at the stage, or in front of the statue
         else { p.tx = (Math.random() - 0.5) * 32; p.tz = (Math.random() - 0.5) * 32; }
       }
       const dx = p.tx - o.x, dz = p.tz - o.z, d = Math.hypot(dx, dz) || 1;
@@ -256,7 +401,7 @@ export class CityCam {
       s.obj.scale.setScalar(0.6 + s.y / 10);
       s.obj.material.opacity = 0.4 * (1 - s.y / 16);
     }
-    this.scene.background.setHex(crisis ? 0x2a1416 : 0x1a2433);
+    this.scene.background.setHex(crisis ? 0x2a1416 : this.sky);
     this.scene.fog.color.copy(this.scene.background);
 
     // handheld micro-sway, like a pole-mounted camera in the wind

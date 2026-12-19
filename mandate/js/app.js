@@ -5,7 +5,7 @@ import { EXERCISES } from '../counter.js';
 import { runSession, runChain, modelReady } from './train.js';
 import { LiveCity, FEEDS, drawFeed } from './cams.js';
 import { sound, buzz } from './sound.js';
-import { ITEMS, CATS, todayStock, untilMidnight } from './shop.js';
+import { ITEMS, CATS, ITEM_CAM, todayStock, untilMidnight } from './shop.js';
 
 // flags plus what you own, for the drawn camera feeds
 const world = () => ({ ...state.flags, own: state.owned });
@@ -44,7 +44,7 @@ function applyWorld() {
   const pill = $('moodPill');
   pill.textContent = m === 'tense' ? 'Unrest in Adara' : 'All quiet';
   pill.className = 'pill ' + m;
-  live?.apply(state.flags, m, state.owned);
+  live?.apply(state.flags, m, state.owned, state.theme);
 }
 
 let chirpI = 0;
@@ -186,15 +186,18 @@ async function payWithReps(id, o) {
 // ── lock → load → launch ──
 async function scramble(id, o) {
   const r = REQUESTS[id];
-  const res = await runChain({ steps: o.chain, title: o.label });
+  // Sunspear paints the lock for you, so holding it takes less time
+  const steps = o.chain.map((s) => s.step === 'Lock' && state.owned.sunspear ? { ...s, n: 12, line: 'Sunspear is painting him. Hold steady.' } : s);
+  const res = await runChain({ steps, title: o.label });
   if (!res.completed) { toast('Scramble called off'); return; }
   markTrainedToday();
   // how clean your form was decides how well it goes
   const scores = res.results.map((x) => x.summary.kind === 'plank' ? Math.min(100, (x.summary.held / Math.max(1, x.summary.total)) * 100) : x.summary.avg);
   const form = scores.reduce((a, b) => a + b, 0) / scores.length;
-  const out = o.outcomes[form >= (state.owned.jet2 ? 55 : 75) ? 'clean' : 'rough'];
+  let out = o.outcomes[form >= (state.owned.jet2 ? 55 : 75) || state.owned.lance ? 'clean' : 'rough'];
+  if (state.owned.lance) out = { ...out, reply: 'The Lance put a round across his nose before our jet was even up. He turned so fast he nearly stalled. ⚡' };
   state.flags.jetAt = Date.now();
-  const total = o.chain.map((s) => `${s.n}${s.ex === 'plank' ? 's plank' : ' ' + EXERCISE[s.ex].verb}`).join(', ');
+  const total = steps.map((s) => `${s.n}${s.ex === 'plank' ? 's plank' : ' ' + EXERCISE[s.ex].verb}`).join(', ');
   apply(id, { ...o, ...out }, `${o.label} · ${total}`);
   sound.jet(); buzz([60, 40, 60, 40, 300]);
   setTimeout(() => { if (!document.body.classList.contains('in-session')) { open('cams'); openViewer('border'); } }, 3200);
@@ -337,12 +340,26 @@ function renderCams() {
 $('camGrid').addEventListener('click', (e) => { const t = e.target.closest('.tile'); if (t) openViewer(t.dataset.feed); });
 
 const NOTES = {
-  adara: () => state.owned.statue && state.owned.lambo ? 'Gold statue, gold car. The plaza has never looked so expensive.' : state.owned.lambo ? 'That gold car outside the palace is yours.' : state.owned.statue ? 'The statue shines gold over the plaza.' : state.flags.daroAudited ? 'The gold car outside the ministry is gone.' : 'That gold car outside the ministry belongs to Minister Daro.',
+  adara: () => adaraNote(),
   border: () => state.flags.jetAt && Date.now() - state.flags.jetAt < 90000 ? 'Your jet, low over the valley. The intruder is already heading home.' : state.flags.squad ? 'Your squad is dug in at the post. Abyssa’s lights across the valley.' : 'One guard and a barrier. Abyssa’s lights across the valley.',
-  port: () => state.owned.yacht ? 'Sovereign at the quay. Somebody is already filming it from the ferry.' : state.flags.pier ? 'A foreign warship at your north pier. Paid in full.' : 'Cargo and cranes. The north pier sits empty.',
+  port: () => state.flags.pier ? 'A foreign warship at your north pier. Paid in full.' : 'Cargo and cranes. The north pier sits empty.',
   sat: () => state.flags.squad ? 'One camp left on their side. Your squad pushed the rest back.' : 'Three Abyssan camps within 20 km of the line.',
   site7: () => state.owned.centrifuges ? 'Crates marked “farm equipment” every night now.' : state.flags.test ? 'Seismic sensors are still settling.' : 'Trucks in, trucks out. Nobody outside this phone knows what is inside.',
 };
+// What the Adara cam is showing, newest thing you funded first.
+const ADARA_NOTES = {
+  f1: 'Race cars lapping the square. The grandstand is full.', festival: 'Red Sea Sound on the plaza. Lasers over the palace.',
+  art: 'Nobody can explain the chrome thing. Everybody photographs it.', dispensary: 'Green crosses glowing on the north side.',
+  market: 'Night market on South Avenue. Smells like grilled fish from here.', palaceGold: 'The palace, in gold. Visible from the end of the avenue.',
+  lightshow: 'The palace changes colour every few seconds.', theme_neon: 'Neon Adara. The whole city lit like a game.',
+  theme_golden: 'Golden Adara. Permanent golden hour.', statue: 'The statue shines gold over the plaza.', lambo: 'That gold car outside the palace is yours.',
+  esports: 'Esports finals on the billboard. ArmaTel is streaming it.', fashion: 'Fashion week posters on every corner.', solar: 'Every window lit. Not one blackout this week.',
+};
+function adaraNote() {
+  const latest = Object.entries(state.owned).filter(([id]) => ADARA_NOTES[id]).sort((a, b) => b[1] - a[1])[0];
+  if (latest) return ADARA_NOTES[latest[0]];
+  return state.flags.daroAudited ? 'The gold car outside the ministry is gone.' : 'That gold car outside the ministry belongs to Minister Daro.';
+}
 let viewing = null;
 function openViewer(id) {
   sound.tap();
@@ -373,12 +390,21 @@ function renderShop() {
   }).join('') : '<div class="shop-empty">Sold out. You own everything on offer. New stock tomorrow.</div>';
   const owned = Object.keys(state.owned).filter((id) => ITEMS[id]);
   $('ownedHead').hidden = !owned.length;
-  $('shopOwned').innerHTML = owned.map((id) => `<div class="own" style="${catStyle(id)}"><svg viewBox="0 0 64 64">${ITEMS[id].art}</svg>${esc(ITEMS[id].name)}</div>`).join('');
+  $('shopOwned').innerHTML = owned.map((id) => {
+    const th = ITEMS[id].theme;
+    const btn = th ? `<button class="apply ${state.theme === th ? 'on' : ''}" data-theme="${th}">${state.theme === th ? 'Active' : 'Apply'}</button>` : '';
+    return `<div class="own" style="${catStyle(id)}"><svg viewBox="0 0 64 64">${ITEMS[id].art}</svg>${esc(ITEMS[id].name)}${btn}</div>`;
+  }).join('');
 }
+$('shopOwned').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-theme]'); if (!b) return;
+  sound.tap(); buzz(15);
+  state.theme = state.theme === b.dataset.theme ? 'classic' : b.dataset.theme; save();
+  applyWorld(); renderShop(); toast(state.theme === 'classic' ? 'Adara back to classic' : `${ITEMS['theme_' + state.theme].name} is on`);
+});
 $('shopToday').addEventListener('click', (e) => { const b = e.target.closest('[data-item]'); if (b) openItem(b.dataset.item); });
 
 // where to go look at what you bought
-const ITEM_CAM = { lambo: 'adara', statue: 'adara', solar: 'adara', yacht: 'port', drones: 'border', tank: 'border', satellite: 'sat', centrifuges: 'site7', bunker: 'site7' };
 let itemId = null;
 function openItem(id) {
   sound.tap();
