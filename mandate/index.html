@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#07090b">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Mandate · Form tracker</title>
+<meta name="description" content="Camera form tracker for push-ups, squats and planks. Clean reps enrich your nation's uranium; sloppy reps get skimmed by corruption.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<!-- HOME -->
+<section id="home" class="screen on">
+  <header class="top">
+    <span class="brand">Mandate</span>
+    <span id="streak" class="streak"></span>
+  </header>
+
+  <div class="reactor">
+    <svg id="homeRing" class="ring" viewBox="0 0 200 200" aria-hidden="true">
+      <circle class="track" cx="100" cy="100" r="88"/>
+      <circle id="homeArc" class="arc" cx="100" cy="100" r="88" pathLength="100"/>
+      <g class="blades" id="homeBlades"></g>
+    </svg>
+    <div class="reactor-core">
+      <span class="label">National enrichment</span>
+      <strong id="homePct">0.0%</strong>
+      <span id="homeStage" class="stage">Natural uranium</span>
+    </div>
+  </div>
+  <p class="pitch">Every clean rep spins your centrifuges. Sloppy reps get skimmed by corrupt officials before they reach the plant. Weapons grade is 90%.</p>
+
+  <div class="picker" id="picker" role="radiogroup" aria-label="Exercise"></div>
+  <p id="viewTip" class="tip"></p>
+
+  <button id="startBtn" class="cta">Start set</button>
+  <p id="modelNote" class="note">Loading body tracking…</p>
+</section>
+
+<!-- WORKOUT -->
+<section id="work" class="screen">
+  <div class="stage-wrap">
+    <video id="video" playsinline muted></video>
+    <canvas id="overlay"></canvas>
+    <div class="vignette"></div>
+  </div>
+
+  <header class="hud-top">
+    <button id="closeBtn" class="icon" aria-label="End set"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    <span id="hudName" class="hud-name">Push-ups</span>
+    <div class="hud-actions">
+      <button id="soundBtn" class="icon" aria-label="Voice coaching on"><svg viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z"/><path class="wave" d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12"/></svg></button>
+      <button id="flipBtn" class="icon" aria-label="Switch camera"><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 0 1-14 5.3M4 12a8 8 0 0 1 14-5.3"/><path d="M18 3v4h-4M6 21v-4h4"/></svg></button>
+    </div>
+  </header>
+
+  <div class="counter">
+    <svg class="ring mini" viewBox="0 0 200 200" aria-hidden="true">
+      <circle class="track" cx="100" cy="100" r="88"/>
+      <circle id="setArc" class="arc" cx="100" cy="100" r="88" pathLength="100"/>
+      <g class="blades" id="workBlades"></g>
+    </svg>
+    <div class="count-core">
+      <strong id="count">0</strong>
+      <span id="unit">reps</span>
+    </div>
+  </div>
+
+  <div id="floaters" class="floaters" aria-hidden="true"></div>
+
+  <footer class="hud-bottom">
+    <div id="cue" class="cue">Get in frame</div>
+    <div class="formbar"><i id="formFill"></i></div>
+    <div class="hud-row">
+      <span id="lastRep" class="chip">—</span>
+      <span class="enrich"><span id="workPct">0.0%</span> enriched</span>
+    </div>
+    <button id="doneBtn" class="cta ghost">Finish set</button>
+  </footer>
+
+  <div id="countdown" class="countdown"></div>
+  <div id="camError" class="cam-error" hidden>
+    <p id="camErrorText">Camera blocked.</p>
+    <button id="camRetry" class="cta">Try again</button>
+  </div>
+</section>
+
+<!-- SUMMARY -->
+<section id="sum" class="screen">
+  <header class="top"><span class="brand">Set complete</span></header>
+  <div class="sum-hero">
+    <strong id="sumCount">0</strong>
+    <span id="sumUnit">clean push-ups</span>
+  </div>
+  <div class="sum-grid">
+    <div><span>Average form</span><b id="sumAvg">0</b></div>
+    <div><span>Fuel delivered</span><b id="sumFuel">0</b></div>
+    <div><span>Skimmed</span><b id="sumSkim" class="bad">0</b></div>
+  </div>
+  <div id="sumBars" class="bars"></div>
+  <div class="sum-enrich">
+    <span class="label">Enrichment</span>
+    <div class="enrich-line"><b id="sumFrom">0%</b><i class="arrow">→</i><b id="sumTo" class="hot">0%</b></div>
+    <span id="sumStage" class="stage"></span>
+    <p id="sumNews" class="news"></p>
+  </div>
+  <button id="againBtn" class="cta">Another set</button>
+  <button id="homeBtn" class="cta ghost">Back to base</button>
+</section>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>
