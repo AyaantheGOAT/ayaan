@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Arma · Command room</title>
+<meta name="description" content="Prototype of the Arma command room: a dark war room with a world map built into the table, live camera feeds and staff who react to crises.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,500..900&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet">
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"
+} }
+</script>
+<style>
+  :root { color-scheme: dark; --ink: #eef3f5; --mute: #8c99a3; --arma: #ffc247; --red: #ff4a36; --panel: rgba(8, 12, 16, 0.72); --line: rgba(255, 255, 255, 0.12); }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #050608; color: var(--ink); font: 15px/1.45 Inter, system-ui, sans-serif; overflow: hidden; }
+  #stage, #stage canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  button { font: inherit; color: inherit; border: 0; cursor: pointer; }
+  button:focus-visible { outline: 2px solid var(--arma); outline-offset: 2px; }
+
+  .ui { position: fixed; z-index: 2; }
+  .brand { top: 20px; left: 24px; }
+  .brand b { display: block; font-family: Archivo, sans-serif; font-weight: 900; font-stretch: 125%; font-size: 22px; letter-spacing: 0.04em; }
+  .brand span { color: var(--mute); font-size: 13px; }
+  #moodLabel { display: inline-block; margin-top: 6px; font-family: 'JetBrains Mono', monospace; font-size: 12px; padding: 3px 8px; border-radius: 4px; background: rgba(79, 182, 255, 0.14); color: #8fd3ff; }
+  body[data-mood="tense"] #moodLabel { background: rgba(255, 194, 71, 0.16); color: var(--arma); }
+  body[data-mood="crisis"] #moodLabel { background: rgba(255, 74, 54, 0.22); color: #ff8a78; animation: blink 0.8s steps(2) infinite; }
+  @keyframes blink { 50% { opacity: 0.45; } }
+
+  .bar { display: flex; gap: 4px; padding: 4px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; backdrop-filter: blur(10px); }
+  .bar button { padding: 9px 14px; border-radius: 8px; background: transparent; color: var(--mute); font-weight: 600; font-size: 14px; min-height: 40px; }
+  .bar button[aria-pressed="true"] { background: rgba(255, 255, 255, 0.1); color: var(--ink); }
+  .views { bottom: 22px; left: 50%; transform: translateX(-50%); }
+  .moods { bottom: 22px; right: 22px; align-items: center; }
+  .moods small { color: var(--mute); font-size: 12px; padding: 0 6px 0 10px; }
+  .moods button[data-mood="crisis"][aria-pressed="true"] { background: rgba(255, 74, 54, 0.25); color: #ffb0a4; }
+  .tools { top: 20px; right: 22px; display: flex; gap: 8px; }
+  .tools button { padding: 9px 14px; border-radius: 10px; background: var(--panel); border: 1px solid var(--line); color: var(--ink); font-weight: 600; min-height: 40px; }
+  #hint { bottom: 82px; left: 50%; transform: translateX(-50%); color: var(--mute); font-size: 13px; white-space: nowrap; text-shadow: 0 1px 6px #000; }
+
+  #tip { position: fixed; left: 0; top: 0; z-index: 3; pointer-events: none; padding: 8px 12px; border-radius: 8px; background: rgba(6, 10, 14, 0.9); border: 1px solid var(--line); max-width: 260px; }
+  #tip b { display: block; font-family: Archivo, sans-serif; font-weight: 800; font-size: 16px; }
+  #tip span { color: var(--mute); font-size: 13px; }
+
+  /* intel slip: a paper note that slides onto the screen */
+  #slip { left: 24px; top: 50%; transform: translateY(-50%) rotate(-1.5deg); width: min(320px, calc(100vw - 48px)); padding: 18px 20px 20px; background: #e9e1cf; color: #1d1a14; border-radius: 3px; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6); animation: slide 0.35s cubic-bezier(.2, .9, .3, 1); }
+  #slip[hidden] { display: none; }
+  @keyframes slide { from { transform: translate(-40px, -50%) rotate(-6deg); opacity: 0; } }
+  #slipKind { display: inline-block; font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 600; padding: 2px 7px; border: 2px solid #a02018; color: #a02018; transform: rotate(-3deg); }
+  #slip[data-kind="corrupt"] #slipKind { border-color: #8a6a10; color: #8a6a10; }
+  #slipName { font-family: Archivo, sans-serif; font-weight: 900; font-size: 24px; margin: 10px 0 6px; line-height: 1.1; }
+  #slipNote { margin: 0; font-size: 15px; }
+
+  #boot { position: fixed; inset: 0; z-index: 9; display: grid; place-content: center; text-align: center; background: #050608; transition: opacity 0.8s; }
+  #boot.done { opacity: 0; pointer-events: none; }
+  #boot b { font-family: Archivo, sans-serif; font-weight: 900; font-stretch: 125%; font-size: 40px; letter-spacing: 0.08em; }
+  #bootText { color: var(--mute); font-family: 'JetBrains Mono', monospace; font-size: 13px; margin-top: 8px; }
+  #boot i { display: block; width: 180px; height: 2px; margin: 18px auto 0; background: linear-gradient(90deg, transparent, var(--arma), transparent); animation: scan 1.2s linear infinite; }
+  @keyframes scan { from { transform: translateX(-60px); } to { transform: translateX(60px); } }
+
+  @media (max-width: 820px) { .views { bottom: 76px; } #hint { display: none; } .moods small { display: none; } }
+  @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
+</style>
+</head>
+<body data-mood="calm">
+<div id="stage"></div>
+
+<div class="ui brand"><b>ARMA</b><span>Command room · prototype</span><br><span id="moodLabel">All quiet</span></div>
+<div class="ui tools">
+  <button id="backBtn" hidden>← Back</button>
+  <button id="muteBtn">Sound on</button>
+</div>
+
+<div class="ui bar views" role="group" aria-label="Table map view">
+  <button data-view="political" aria-pressed="true">Political</button>
+  <button data-view="night" aria-pressed="false">Night lights</button>
+  <button data-view="suspicion" aria-pressed="false">Suspicion</button>
+  <button data-view="influence" aria-pressed="false">Influence</button>
+</div>
+<div class="ui bar moods" role="group" aria-label="Simulate room mood">
+  <small>Simulate</small>
+  <button data-mood="calm" aria-pressed="true">Calm</button>
+  <button data-mood="tense" aria-pressed="false">Unrest</button>
+  <button data-mood="crisis" aria-pressed="false">Coup</button>
+</div>
+<div class="ui" id="hint"></div>
+
+<div class="ui" id="slip" hidden>
+  <span id="slipKind">Intel</span>
+  <div id="slipName"></div>
+  <p id="slipNote"></p>
+</div>
+<div id="tip" hidden></div>
+
+<div id="boot"><b>ARMA</b><div id="bootText">Booting command systems…</div><i></i></div>
+
+<script type="module" src="js/main.js"></script>
+<script>
+  // If the module fails (old browser, blocked CDN), say so instead of hanging on the boot screen.
+  addEventListener('error', (e) => { const t = document.getElementById('bootText'); if (t) t.textContent = 'Could not start: ' + (e.message || 'a script failed to load'); }, true);
+</script>
+</body>
+</html>
