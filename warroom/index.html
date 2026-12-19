@@ -55,6 +55,51 @@
   #slipName { font-family: Archivo, sans-serif; font-weight: 900; font-size: 24px; margin: 10px 0 6px; line-height: 1.1; }
   #slipNote { margin: 0; font-size: 15px; }
 
+  /* intel file on another nation */
+  #file { right: 22px; top: 76px; width: min(360px, calc(100vw - 44px)); max-height: calc(100vh - 170px); overflow: auto; padding: 18px 20px; border-radius: 16px; background: rgba(8, 13, 18, 0.92); border: 1px solid var(--line); border-top: 3px solid var(--c); backdrop-filter: blur(14px); animation: fin 0.3s cubic-bezier(.2, .9, .3, 1); }
+  #file[hidden] { display: none; }
+  @keyframes fin { from { transform: translateX(30px); opacity: 0; } }
+  #file .dhead { padding-right: 34px; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  #file .dkind { font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--mute); text-transform: uppercase; letter-spacing: 0.06em; }
+  #file .drel { font-size: 12px; font-weight: 700; padding: 3px 9px; border-radius: 99px; color: var(--c); background: color-mix(in srgb, var(--c) 18%, transparent); }
+  #file h2 { margin: 10px 0 4px; font-family: Archivo, sans-serif; font-weight: 900; font-size: 28px; line-height: 1.05; padding-right: 26px; }
+  #file .dlead { margin: 0 0 12px; font-size: 14px; } #file .dlead span { color: var(--mute); }
+  #file .dstats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  #file .dstats div { background: rgba(255, 255, 255, 0.05); border-radius: 10px; padding: 8px; }
+  #file .dstats b { display: block; font-family: Archivo, sans-serif; font-size: 18px; }
+  #file .dstats span { font-size: 10px; color: var(--mute); text-transform: uppercase; letter-spacing: 0.05em; }
+  #file .dnuke { margin-top: 8px; color: #ff6a50; font-family: 'JetBrains Mono', monospace; font-size: 12px; font-weight: 700; }
+  #file .dtv { margin: 12px 0 8px; padding: 10px 12px; border-left: 3px solid var(--arma); background: rgba(255, 194, 71, 0.07); font-weight: 600; font-size: 14px; }
+  #file .dtv span { display: block; font-family: 'JetBrains Mono', monospace; font-size: 10px; color: var(--arma); margin-bottom: 3px; }
+  #file .dline { margin: 6px 0; font-size: 13px; color: #c3ccd1; } #file .dline b { color: var(--ink); margin-right: 4px; }
+  #file .dacts { display: flex; gap: 6px; margin-top: 12px; }
+  #file .dacts button { flex: 1; padding: 9px 6px; border-radius: 10px; background: rgba(255, 194, 71, 0.14); color: var(--arma); font-weight: 700; font-size: 13px; min-height: 40px; }
+  #file .dacts button:hover { background: var(--arma); color: #1a1206; }
+  #file .dreply { margin: 10px 0 0; color: var(--arma); font-size: 14px; }
+  #file .dclose { position: absolute; top: 14px; right: 12px; width: 32px; height: 32px; border-radius: 99px; background: rgba(255,255,255,.08); color: var(--ink); }
+
+  /* VR */
+  #vrIntro { position: fixed; inset: 0; z-index: 8; display: grid; place-items: center; background: rgba(0, 0, 0, 0.7); backdrop-filter: blur(8px); padding: 20px; }
+  #vrIntro[hidden] { display: none; }
+  .vrcard { max-width: 440px; background: #0b1117; border: 1px solid var(--line); border-radius: 20px; padding: 24px; }
+  .vrcard h2 { margin: 0 0 10px; font-family: Archivo, sans-serif; font-weight: 900; font-size: 28px; }
+  .vrcard p { margin: 0 0 10px; font-size: 15px; color: #c3ccd1; } .vrsmall { font-size: 13px !important; color: var(--mute) !important; }
+  .vrgo { display: block; width: 100%; margin-top: 10px; padding: 14px; border-radius: 12px; background: var(--arma); color: #1a1206; font-weight: 800; font-size: 16px; }
+  .vrgo.alt { background: rgba(255, 255, 255, 0.1); color: var(--ink); }
+  .vrlink { display: block; margin: 12px auto 0; background: none; color: var(--mute); }
+  #vrExit { display: none; position: fixed; top: 10px; left: 50%; transform: translateX(-50%); z-index: 7; width: 40px; height: 40px; border-radius: 99px; background: rgba(0, 0, 0, 0.5); color: #fff; font-size: 18px; }
+  body.vr #vrExit { display: block; }
+  #drive { display: none; }
+  body.vr #drive { display: block; }
+  #drive > * { position: fixed; bottom: 22px; z-index: 7; touch-action: none; user-select: none; -webkit-user-select: none; }
+  .dleft { left: 22px; display: flex; flex-direction: column; gap: 10px; }
+  .dleft button { width: 66px; height: 66px; border-radius: 18px; background: rgba(10, 14, 18, 0.55); border: 1px solid rgba(255,255,255,.18); color: #fff; font-size: 22px; touch-action: none; }
+  .dleft button.on { background: rgba(255, 194, 71, 0.85); color: #1a1206; }
+  #dStick { right: 22px; width: 132px; height: 132px; border-radius: 50%; background: rgba(10, 14, 18, 0.45); border: 1px solid rgba(255,255,255,.18); display: grid; place-items: center; }
+  #dKnob { width: 56px; height: 56px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #ffe3a0, #c9952a); box-shadow: 0 4px 14px rgba(0,0,0,.5); pointer-events: none; }
+  body.vr .ui, body.vr #tip { display: none !important; }
+  body.vr { cursor: none; }
+
   #boot { position: fixed; inset: 0; z-index: 9; display: grid; place-content: center; text-align: center; background: #050608; transition: opacity 0.8s; }
   #boot.done { opacity: 0; pointer-events: none; }
   #boot b { font-family: Archivo, sans-serif; font-weight: 900; font-stretch: 125%; font-size: 40px; letter-spacing: 0.08em; }
@@ -72,6 +117,7 @@
 <div class="ui brand"><b>ARMA</b><span>Command room · prototype</span><br><span id="moodLabel">All quiet</span></div>
 <div class="ui tools">
   <button id="backBtn" hidden>← Back</button>
+  <button id="vrBtn">Enter VR</button>
   <button id="muteBtn">Sound on</button>
 </div>
 
@@ -95,6 +141,24 @@
   <p id="slipNote"></p>
 </div>
 <div id="tip" hidden></div>
+<aside class="ui" id="file" hidden></aside>
+
+<div id="vrIntro" hidden>
+  <div class="vrcard">
+    <h2>Step into the room</h2>
+    <p>Your phone becomes the headset. Turn your head to look around the table. Hold a hand up in front of the camera to point, then <b>pinch</b> thumb and index finger to select. No hands? Look at something and hold still, or tap the screen.</p>
+    <p>You’re in the chair now: <b>▲ ▼</b> on the left roll you forward and back, the <b>stick</b> on the right steers. On a keyboard: WASD.</p>
+    <p class="vrsmall">Rotate to landscape. Double-tap to recenter. Hand tracking uses the back camera, so your headset needs an open camera window.</p>
+    <button id="vrStereo" class="vrgo">Headset (split screen)</button>
+    <button id="vrMono" class="vrgo alt">No headset (hold the phone up)</button>
+    <button id="vrCancel" class="vrlink">Not now</button>
+  </div>
+</div>
+<button id="vrExit" aria-label="Exit VR">✕</button>
+<div id="drive" aria-label="Chair controls">
+  <div class="dleft"><button id="dFwd" aria-label="Roll forward">▲</button><button id="dBack" aria-label="Roll back">▼</button></div>
+  <div id="dStick" aria-label="Steer"><i id="dKnob"></i></div>
+</div>
 
 <div id="boot"><b>ARMA</b><div id="bootText">Booting command systems…</div><i></i></div>
 

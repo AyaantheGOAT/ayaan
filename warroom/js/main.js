@@ -10,6 +10,11 @@ import { TableMap } from './map.js';
 import { CityCam } from './city.js';
 import { Screens, cctvMaterial } from './screens.js';
 import { ARMA_ID, nameOf } from './world.js';
+import { dossier, respond, RELATIONS } from './intel.js';
+import { dossierHTML, drawDossierPanel, drawPlacePanel } from './dossier.js';
+import { VRMode, HoloPanel } from './vr.js';
+import { buildProps, PROPS } from './props.js';
+import { ROOM, TABLE } from './room.js';
 
 const $ = (id) => document.getElementById(id);
 const setStatus = (t) => { $('bootText').textContent = t; };
@@ -41,6 +46,7 @@ const city = new CityCam(renderer);
 const cctv = cctvMaterial(city.rt.texture);
 room.monitors.cam.screen.material = cctv;
 const screens = new Screens(room);
+const props = buildProps(scene, room);
 
 // ── post-processing: bloom on screens and beacons, film grain + vignette ──
 const composer = new EffectComposer(renderer);
@@ -87,19 +93,31 @@ function setMood(m) {
 
 // ── picking ──
 const ray = new THREE.Raycaster();
-const targets = [room.tableScreen, room.monitors.cam.screen, room.monitors.state.screen, room.monitors.foreign.screen];
+const targets = [room.tableScreen, room.monitors.cam.screen, room.monitors.state.screen, room.monitors.foreign.screen, ...props.targets];
 let hover = null;
+// the floating intel panel used in VR
+const holo = new HoloPanel(1.1, 0.72);
+holo.mesh.position.set(0, 1.72, -0.35); holo.mesh.lookAt(0, 1.75, 2.0);
+scene.add(holo.mesh);
+function pickRay(r) {
+  const list = holo.mesh.visible ? [holo.mesh, ...targets] : targets;
+  const hit = r.intersectObjects(list, false)[0];
+  if (!hit) return null;
+  const base = { point: hit.point, face: hit.face, object: hit.object };
+  if (hit.object === holo.mesh) return { type: 'holo', button: holo.buttonAt(hit.uv), ...base };
+  if (hit.object === room.tableScreen) return { type: 'map', ...map.pick(hit.uv.x, hit.uv.y), ...base };
+  if (hit.object.name.startsWith('prop:')) return { type: 'prop', key: hit.object.name.slice(5), ...base };
+  return { type: 'monitor', key: hit.object.name.split(':')[1], ...base };
+}
 function pickAt(x, y) {
   mouse.set((x / innerWidth) * 2 - 1, -(y / innerHeight) * 2 + 1);
   ray.setFromCamera(mouse, camera);
-  const hit = ray.intersectObjects(targets, false)[0];
-  if (!hit) return null;
-  if (hit.object === room.tableScreen) return { type: 'map', ...map.pick(hit.uv.x, hit.uv.y) };
-  return { type: 'monitor', key: hit.object.name.split(':')[1] };
+  return pickRay(ray);
 }
 
 const tip = $('tip');
 addEventListener('pointermove', (e) => {
+  if (vr?.active) return;
   parallax.set((e.clientX / innerWidth) * 2 - 1, (e.clientY / innerHeight) * 2 - 1);
   const h = pickAt(e.clientX, e.clientY);
   hover = h;
@@ -110,7 +128,7 @@ addEventListener('pointermove', (e) => {
     else if (h.country) {
       const n = nameOf(h.country.id);
       html = h.country.id === ARMA_ID ? '<b>Arma</b><span>Your nation · click to zoom in</span>'
-        : n ? `<b>${n}</b><span>Click to look closer</span>` : '<b>Unidentified nation</b><span>Low intel · invest in spies to see more</span>';
+        : n ? `<b>${n}</b><span>Click to open their file</span>` : '<b>Unidentified nation</b><span>Low intel · invest in spies to see more</span>';
     }
     tip.innerHTML = html; tip.hidden = !html;
   } else if (h?.type === 'monitor') {
@@ -125,26 +143,33 @@ addEventListener('pointermove', (e) => {
 let downAt = null;
 addEventListener('pointerdown', (e) => { downAt = [e.clientX, e.clientY]; audio.start(); });
 addEventListener('pointerup', (e) => {
+  if (vr?.active) return;
   if (!downAt || Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 6) return;
-  if (e.target.closest('.ui')) return;
+  if (e.target.closest('.ui, #vrIntro')) return;
   const h = pickAt(e.clientX, e.clientY);
   closeSlip();
   if (!h) { back(); return; }
   audio.click();
   if (h.type === 'monitor') { go(h.key); return; }
+  if (h.type === 'prop') { props.poke(h.key, audio); return; }
   if (h.place) {
     if (h.place.cam) go('cam'); else openSlip(h.place);
     return;
   }
-  if (h.country) { map.zoomTo(h.country); go('table'); return; }
+  if (h.country) {
+    if (h.country.id === ARMA_ID) { closeFile(); map.zoomTo(h.country); go('table'); }
+    else { openFile(h.country); go('table'); }
+    return;
+  }
   // tapped open sea
   if (map.zoomed()) map.zoomTo(null); else go('seat');
 });
-addEventListener('keydown', (e) => { if (e.key === 'Escape') back(); });
+addEventListener('keydown', (e) => { if (e.key === 'Escape') { if (vr?.active) exitVR(); else back(); } });
 $('backBtn').addEventListener('click', back);
 
 function back() {
   closeSlip();
+  if (file) { closeFile(); audio.click(0.6); return; }
   if (['cam', 'state', 'foreign'].includes(shot)) go(map.zoomed() ? 'table' : 'seat');
   else if (map.zoomed()) map.zoomTo(null);
   else go('seat');
@@ -159,6 +184,108 @@ function openSlip(p) {
   $('slip').hidden = false;
 }
 function closeSlip() { $('slip').hidden = true; }
+
+// ── other nations: intel files ──
+let file = null, fileReply = '', holoMode = null, holoHover = null, holoPlace = null;
+const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.7, 20, 1, true),
+  new THREE.MeshBasicMaterial({ color: 0xffc247, transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }));
+beam.visible = false; scene.add(beam);
+function openFile(country) {
+  file = { country, d: dossier(country) }; fileReply = '';
+  $('file').style.setProperty('--c', RELATIONS[file.d.rel].color);
+  renderFile(); $('file').hidden = vr?.active ?? false;
+  if (vr?.active) showHolo('file');
+  audio.beep(520, 0.12, 0.06); setTimeout(() => audio.beep(780, 0.1, 0.05), 90);
+}
+function closeFile() { file = null; $('file').hidden = true; beam.visible = false; if (holoMode === 'file') hideHolo(); }
+function renderFile() { if (!file) return; $('file').innerHTML = dossierHTML(file.d, fileReply) + '<button class="dclose" aria-label="Close">✕</button>'; }
+function act(id) {
+  if (!file) return;
+  fileReply = respond(file.d, id); audio.beep(id === 'sanction' ? 330 : 660, 0.15, 0.07);
+  renderFile(); if (holoMode === 'file') drawHolo();
+}
+$('file').addEventListener('click', (e) => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.classList.contains('dclose')) closeFile(); else act(b.dataset.act);
+});
+function showHolo(mode, place) { holoMode = mode; holoPlace = place ?? null; holo.mesh.visible = true; drawHolo(); }
+function hideHolo() { holoMode = null; holo.mesh.visible = false; }
+function drawHolo() {
+  if (holoMode === 'file' && file) drawDossierPanel(holo, file.d, fileReply, holoHover);
+  else if (holoMode === 'place') drawPlacePanel(holo, holoPlace, { port: 'Port', corrupt: 'Corruption', military: 'Military', secret: 'Top secret', capital: 'Capital' }[holoPlace.kind] ?? 'Intel', holoHover);
+}
+// where a country sits on the physical table, for the light beam
+function tablePoint(lonlat) {
+  const [x, y] = map.project(...lonlat);
+  const W = map.canvas.width, H = map.canvas.height;
+  const pa = room.tableScreen.geometry.parameters;
+  return room.tableScreen.localToWorld(new THREE.Vector3((x / W - 0.5) * pa.width, (0.5 - y / H) * pa.height, 0));
+}
+
+// ── VR: same room, your phone is the headset, your hand is the pointer ──
+// you can roll anywhere except through walls, the table, the wall desks and the props
+const SOLID = [
+  [-TABLE.w / 2, -TABLE.d / 2, TABLE.w / 2, TABLE.d / 2],
+  [-ROOM.w / 2, -4, -ROOM.w / 2 + 2.2, 4.3], [ROOM.w / 2 - 2.2, -4, ROOM.w / 2, 4.3],   // wall desks
+  [-2.35, 5.25, -1.65, 5.95], [1.65, 5.25, 2.35, 5.95], [-5.7, 4.9, -4.7, 5.9], [3.4, 5.4, 4.0, 6.0], [-1.0, 6.3, 1.0, 7],
+];
+function blocked(x, z) {
+  const r = 0.45;
+  if (Math.abs(x) > ROOM.w / 2 - r || Math.abs(z) > ROOM.d / 2 - r) return true;
+  return SOLID.some(([x0, z0, x1, z1]) => x > x0 - r && x < x1 + r && z > z0 - r && z < z1 + r);
+}
+const vr = new VRMode({
+  renderer, scene, camera, pick: pickRay, blocked, start: { x: 0, z: 2.05, yaw: 0 },
+  activate: (h) => vrActivate(h),
+  hover: (h) => vrHover(h),
+});
+function vrActivate(h) {
+  audio.start();
+  if (!h) return;
+  audio.click();
+  if (h.type === 'holo') {
+    if (h.button === 'close') { if (holoMode === 'file') closeFile(); else hideHolo(); }
+    else if (h.button) act(h.button);
+    return;
+  }
+  if (h.type === 'prop') { props.poke(h.key, audio); vr.say(PROPS[h.key].line); return; }
+  if (h.type === 'monitor') { vr.say({ cam: 'Live camera · Adara', state: 'State TV', foreign: 'Foreign news' }[h.key]); return; }
+  if (h.place) { if (holoMode === 'file') closeFile(); showHolo('place', h.place); return; }
+  if (h.country) {
+    if (h.country.id === ARMA_ID) { closeFile(); hideHolo(); map.zoomTo(map.zoomed() ? null : h.country); }
+    else openFile(h.country);
+    return;
+  }
+  if (map.zoomed()) map.zoomTo(null);
+}
+function vrHover(h) {
+  const hb = h?.type === 'holo' ? h.button : null;
+  if (hb !== holoHover) { holoHover = hb; if (holoMode) drawHolo(); }
+  if (h?.type === 'map') {
+    map.setHover(h.country, h.place);
+    if (h.place) return h.place.name;
+    if (h.country) return h.country.id === ARMA_ID ? 'Arma · you' : (nameOf(h.country.id) ?? 'Unidentified nation');
+  } else map.setHover(null, null);
+  if (h?.type === 'prop') return PROPS[h.key].name;
+  if (h?.type === 'monitor') return { cam: 'Live camera', state: 'State TV', foreign: 'Foreign news' }[h.key];
+  return null;
+}
+async function enterVR(stereo) {
+  $('vrIntro').hidden = true; closeSlip(); tip.hidden = true;
+  go('seat'); audio.start();
+  await vr.enter({ stereo });
+  if (file) { $('file').hidden = true; showHolo('file'); }
+}
+function exitVR() {
+  vr.exit(); hideHolo();
+  camera.fov = 50; camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
+  if (file) { $('file').hidden = false; }
+}
+$('vrBtn').addEventListener('click', () => { $('vrIntro').hidden = false; });
+$('vrCancel').addEventListener('click', () => { $('vrIntro').hidden = true; });
+$('vrStereo').addEventListener('click', () => enterVR(true));
+$('vrMono').addEventListener('click', () => enterVR(false));
+$('vrExit').addEventListener('click', exitVR);
 
 for (const b of document.querySelectorAll('[data-view]')) b.addEventListener('click', () => {
   map.setMode(b.dataset.view);
@@ -224,13 +351,24 @@ function frame() {
   timer.update();
   const dt = Math.min(0.05, timer.getDelta()), t = timer.getElapsed();
 
-  // camera glide + subtle head movement from the mouse
+  // camera glide + subtle head movement from the mouse (in VR your head drives it)
   const s = SHOTS[shot], k = 1 - Math.exp(-dt * 3.2);
   rig.pos.lerp(s.pos, k); rig.look.lerp(s.look, k);
-  camera.position.copy(rig.pos);
-  const amt = shot === 'seat' ? 0.55 : 0.18;
-  tmpLook.copy(rig.look).add(new THREE.Vector3(parallax.x * amt, -parallax.y * amt * 0.6, 0));
-  camera.lookAt(tmpLook);
+  if (vr.active) vr.update(dt);
+  else {
+    camera.position.copy(rig.pos);
+    const amt = shot === 'seat' ? 0.55 : 0.18;
+    tmpLook.copy(rig.look).add(new THREE.Vector3(parallax.x * amt, -parallax.y * amt * 0.6, 0));
+    camera.lookAt(tmpLook);
+  }
+  // light beam on the country whose file is open
+  if (file) {
+    beam.visible = true;
+    const p = tablePoint(file.country.centroid);
+    beam.position.set(p.x, p.y + 0.35, p.z);
+    beam.material.color.set(RELATIONS[file.d.rel].color);
+    beam.material.opacity = 0.28 + Math.sin(t * 4) * 0.08;
+  }
 
   // mood lighting
   const L = MOODLIGHT[mood];
@@ -259,19 +397,21 @@ function frame() {
   pos.needsUpdate = true;
 
   staff.update(dt, PACE[mood]);
+  props.update(dt, t);
   map.update(dt, mood); room.mapTexture.needsUpdate = true;
   screens.update(dt);
   city.render(dt);
   audio.tick(t);
   if (map.tween < 1 || map._wasZoomed !== map.zoomed()) { map._wasZoomed = map.zoomed(); updateHud(); }
 
-  composer.render();
+  if (vr.active) vr.render(); else composer.render();
   requestAnimationFrame(frame);
 }
 
 addEventListener('resize', () => {
   camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
   renderer.setSize(innerWidth, innerHeight); composer.setSize(innerWidth, innerHeight);
+  vr.resize();
 });
 
 setMood('calm');
@@ -279,4 +419,4 @@ updateHud();
 $('boot').classList.add('done');
 setTimeout(() => $('boot').remove(), 900);
 frame();
-window.__warroom = { setMood, map, go }; // handy for poking at it from the console
+window.__warroom = { setMood, map, go, vr, openFile, enterVR, exitVR, pickRay, countries: map.countries }; // handy for poking at it from the console

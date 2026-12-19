@@ -1,0 +1,383 @@
+// Phone VR for the command room.
+// Head: phone gyroscope (no positional tracking; you are seated at the table).
+// View: side-by-side stereo for a phone headset, or a single "magic window" view.
+// Hands: the rear camera sees your hands in front of the headset; MediaPipe finds 21 joints.
+// Point with your index finger, pinch thumb and index to select. No hands? Look at something
+// and hold your gaze, or tap the screen.
+import * as THREE from 'three';
+
+const MP = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.35';
+const HAND_MODEL = 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
+const BONES = [[0, 1], [1, 2], [2, 3], [3, 4], [0, 5], [5, 6], [6, 7], [7, 8], [5, 9], [9, 10], [10, 11], [11, 12], [9, 13], [13, 14], [14, 15], [15, 16], [13, 17], [17, 18], [18, 19], [19, 20], [0, 17]];
+const CAM_HFOV = THREE.MathUtils.degToRad(66);   // typical phone rear camera, landscape
+const DWELL = 1.6;                                // seconds of gaze to select
+
+export class VRMode {
+  // pick(ray) → hit or null; activate(hit) is called on select; hover(hit) every frame.
+  constructor({ renderer, scene, camera, pick, activate, hover, start, blocked }) {
+    Object.assign(this, { renderer, scene, camera, pick, activate, onHover: hover, blocked });
+    // you are seated in a powered command chair: left buttons roll forward/back, right stick steers
+    this.chair = { ...start }; this.start = { ...start };
+    this.input = { fwd: 0, back: 0, sx: 0, sy: 0, keys: new Set() };
+    this.vel = 0; this.turnVel = 0;
+    this.chairModel = buildChair(); this.chairModel.visible = false; scene.add(this.chairModel);
+    this.active = false; this.stereo = true;
+    this.stereoCam = new THREE.StereoCamera(); this.stereoCam.eyeSep = 0.064;
+    this.ray = new THREE.Raycaster();
+    this.yaw = 0; this.pitch = -0.55;            // fallback look (desktop: drag to look)
+    this.yawOffset = null; this.devQ = null;
+    this.hand = null; this.handSeen = 0; this.pinching = false;
+    this.dwellT = 0; this.dwellHit = null;
+    this.status = ''; this.resize();
+
+    // everything that follows the head hangs off the camera
+    scene.add(camera);
+    this.rig = new THREE.Group(); camera.add(this.rig);
+    const glow = (c, o = 1) => new THREE.MeshBasicMaterial({ color: c, transparent: o < 1, opacity: o, toneMapped: false, depthTest: false });
+    this.joints = Array.from({ length: 21 }, (_, i) => { const m = new THREE.Mesh(new THREE.SphereGeometry(i % 4 === 0 && i ? 0.007 : 0.005, 8, 6), glow(i === 8 ? 0xffc247 : 0x7fd8ff)); m.renderOrder = 10; this.rig.add(m); return m; });
+    this.bones = new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(BONES.length * 6), 3)), new THREE.LineBasicMaterial({ color: 0x7fd8ff, transparent: true, opacity: 0.7, depthTest: false, toneMapped: false }));
+    this.bones.renderOrder = 10; this.bones.frustumCulled = false; this.rig.add(this.bones);
+    this.reticle = new THREE.Mesh(new THREE.RingGeometry(0.006, 0.009, 24), glow(0xffffff, 0.9)); this.reticle.position.z = -0.6; this.reticle.renderOrder = 11; this.rig.add(this.reticle);
+    this.dwellRing = new THREE.Mesh(new THREE.RingGeometry(0.011, 0.014, 32, 1, 0, 0.01), glow(0xffc247)); this.dwellRing.position.z = -0.6; this.dwellRing.renderOrder = 11; this.rig.add(this.dwellRing);
+    this.handVisible(false);
+
+    // world-space: laser from fingertip, cursor on what you point at
+    this.laser = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(0, 0, -1)]), new THREE.LineBasicMaterial({ color: 0xffc247, transparent: true, opacity: 0.55, toneMapped: false }));
+    this.laser.frustumCulled = false; this.laser.visible = false; scene.add(this.laser);
+    this.cursor = new THREE.Mesh(new THREE.RingGeometry(0.02, 0.032, 24), new THREE.MeshBasicMaterial({ color: 0xffc247, toneMapped: false, depthTest: false, transparent: true, side: THREE.DoubleSide }));
+    this.cursor.renderOrder = 12; this.cursor.visible = false; scene.add(this.cursor);
+
+    // head-up status line, low in the view
+    this.hud = new HoloText(0.5, 0.06); this.hud.mesh.position.set(0, -0.2, -0.75); this.rig.add(this.hud.mesh);
+    this.label = new HoloText(0.42, 0.07); this.label.mesh.visible = false; scene.add(this.label.mesh);
+
+    this.video = document.createElement('video'); this.video.playsInline = true; this.video.muted = true;
+    this.onOrient = (e) => { if (e.alpha != null) this.devQ = deviceQuat(e.alpha, e.beta, e.gamma, screenAngle()); };
+    this.taps = [];
+    this.onTap = (e) => {
+      if (e.target.closest?.('#vrExit, #drive')) return;
+      const now = performance.now();
+      this.taps = this.taps.filter((t) => now - t < 350); this.taps.push(now);
+      if (this.taps.length >= 2) { this.recenter(); this.taps = []; return; }
+      setTimeout(() => { if (this.taps.length === 1 && performance.now() - this.taps[0] >= 340) { this.taps = []; this.select(this.gazeHit ?? this.pointHit); } }, 360);
+    };
+    this.bindDrive();
+    this.onKey = (e) => { const k = e.key.toLowerCase(); if (e.type === 'keydown') this.input.keys.add(k); else this.input.keys.delete(k); };
+    this.onDrag = (e) => { if (e.target.closest?.('#drive')) return; if (!this.devQ && e.buttons) { this.yaw -= e.movementX * 0.004; this.pitch = THREE.MathUtils.clamp(this.pitch - e.movementY * 0.004, -1.4, 1.2); } };
+  }
+
+  async enter({ stereo }) {
+    this.stereo = stereo; this.active = true;
+    document.body.classList.add('vr');
+    try { await document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }); } catch {}
+    try { await screen.orientation?.lock?.('landscape'); } catch {}
+    // iOS asks for motion permission; must be inside the tap that started VR
+    try { if (typeof DeviceOrientationEvent?.requestPermission === 'function') await DeviceOrientationEvent.requestPermission(); } catch {}
+    addEventListener('deviceorientation', this.onOrient);
+    addEventListener('pointerup', this.onTap); addEventListener('pointermove', this.onDrag);
+    addEventListener('keydown', this.onKey); addEventListener('keyup', this.onKey);
+    this.chairModel.visible = true;
+    try { this.wake = await navigator.wakeLock?.request('screen'); } catch {}
+    this.renderer.shadowMap.autoUpdate = false;
+    this.savedRatio = this.renderer.getPixelRatio(); this.renderer.setPixelRatio(Math.min(devicePixelRatio, 1.25));
+    this.resize();
+    this.say('Look around. Hold your hand up in front of the camera.');
+    this.startHands();
+  }
+
+  exit() {
+    this.active = false;
+    document.body.classList.remove('vr');
+    removeEventListener('deviceorientation', this.onOrient);
+    removeEventListener('pointerup', this.onTap); removeEventListener('pointermove', this.onDrag);
+    removeEventListener('keydown', this.onKey); removeEventListener('keyup', this.onKey);
+    this.chairModel.visible = false; this.input.keys.clear();
+    this.stream?.getTracks().forEach((t) => t.stop()); this.stream = null; this.wake?.release?.();
+    this.renderer.setScissorTest(false); this.renderer.shadowMap.autoUpdate = true;
+    this.renderer.setPixelRatio(this.savedRatio ?? 1.5);
+    this.laser.visible = this.cursor.visible = this.label.mesh.visible = false; this.handVisible(false);
+    try { document.exitFullscreen?.(); } catch {}
+    try { screen.orientation?.unlock?.(); } catch {}
+  }
+
+  resize() { const s = this.renderer.getSize(new THREE.Vector2()); this.size = s; }
+
+  recenter() { this.yawOffset = null; this.say('Recentered'); navigator.vibrate?.(20); }
+
+  async startHands() {
+    try {
+      this.stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 640 }, height: { ideal: 480 } } });
+      this.video.srcObject = this.stream; await this.video.play();
+    } catch { this.say('No camera: look at things to select them, or tap'); return; }
+    this.say('Loading hand tracking…');
+    try {
+      const { HandLandmarker, FilesetResolver } = await import(`${MP}/vision_bundle.mjs`);
+      const files = await FilesetResolver.forVisionTasks(`${MP}/wasm`);
+      const make = (delegate) => HandLandmarker.createFromOptions(files, { baseOptions: { modelAssetPath: HAND_MODEL, delegate }, runningMode: 'VIDEO', numHands: 1, minHandDetectionConfidence: 0.5, minTrackingConfidence: 0.5 });
+      try { this.hands = await make('GPU'); } catch { this.hands = await make('CPU'); }
+      this.say('Hands ready · point, then pinch to select');
+    } catch (e) { console.error(e); this.say('Hand tracking could not load: look and hold to select'); }
+  }
+
+  say(text) { this.status = text; this.hud.draw(text); this.hud.mesh.visible = true; this.hudUntil = performance.now() + 5000; }
+
+  handVisible(v) { for (const j of this.joints) j.visible = v; this.bones.visible = v; }
+
+  select(hit) {
+    if (!hit) return;
+    navigator.vibrate?.(18);
+    this.activate(hit);
+  }
+
+  // ── per frame ──
+  update(dt) {
+    const cam = this.camera;
+    this.driveChair(dt);
+    const c = this.chair, chairQ = new THREE.Quaternion().setFromAxisAngle(UP, c.yaw);
+    cam.position.set(c.x, 0, c.z).add(new THREE.Vector3(0, EYE, 0.05).applyQuaternion(chairQ));
+    // your head turns inside the chair; the chair turns you in the room
+    let head;
+    if (this.devQ) {
+      // keep real-world pitch and roll (look down to see the table); only yaw is re-centred
+      if (this.yawOffset == null) this.yawOffset = -yawOf(this.devQ);
+      head = new THREE.Quaternion().setFromAxisAngle(UP, this.yawOffset).multiply(this.devQ);
+    } else head = new THREE.Quaternion().setFromEuler(new THREE.Euler(this.pitch, this.yaw, 0, 'YXZ'));
+    cam.quaternion.copy(chairQ).multiply(head);
+    cam.updateMatrixWorld(true);
+
+    this.trackHand(dt);
+
+    // what are we pointing at: the hand if we see one, otherwise the centre of view
+    const now = performance.now();
+    const handOn = this.hand && now - this.handSeen < 400;
+    this.handVisible(!!handOn);
+    let hit = null;
+    if (handOn) {
+      const tip = this.joints[8].getWorldPosition(new THREE.Vector3());
+      const dir = tip.clone().sub(cam.getWorldPosition(new THREE.Vector3())).normalize();
+      this.ray.set(cam.getWorldPosition(new THREE.Vector3()), dir);
+      hit = this.pick(this.ray);
+      this.pointHit = hit; this.gazeHit = null;
+      const end = hit ? hit.point : tip.clone().addScaledVector(dir, 3);
+      this.laser.geometry.setFromPoints([tip, end]); this.laser.visible = true;
+      this.reticle.visible = false; this.dwellRing.visible = false;
+      // pinch with hysteresis
+      const p = this.pinchAmount;
+      if (!this.pinching && p < 0.33) { this.pinching = true; this.select(hit); }
+      else if (this.pinching && p > 0.5) this.pinching = false;
+      this.joints[8].material.color.setHex(this.pinching ? 0xffffff : 0xffc247);
+    } else {
+      this.laser.visible = false;
+      this.ray.setFromCamera(new THREE.Vector2(0, 0), cam);
+      hit = this.pick(this.ray);
+      this.gazeHit = hit; this.pointHit = null;
+      this.reticle.visible = true;
+      // dwell to select
+      const same = hit && this.dwellHit && sameTarget(hit, this.dwellHit);
+      this.dwellT = same ? this.dwellT + dt : 0; this.dwellHit = hit;
+      this.dwellRing.visible = this.dwellT > 0.2;
+      this.dwellRing.geometry.dispose();
+      this.dwellRing.geometry = new THREE.RingGeometry(0.011, 0.014, 32, 1, Math.PI / 2, -Math.min(1, this.dwellT / DWELL) * Math.PI * 2);
+      if (this.dwellT >= DWELL) { this.dwellT = -0.8; this.select(hit); }
+    }
+    this.cursor.visible = !!hit;
+    if (hit) {
+      this.cursor.position.copy(hit.point);
+      if (hit.face) this.cursor.lookAt(hit.point.clone().add(hit.face.normal.clone().transformDirection(hit.object.matrixWorld)));
+    }
+    const label = this.onHover(hit);
+    this.label.mesh.visible = !!label;
+    if (label && hit) {
+      if (label !== this.lastLabel) { this.label.draw(label); this.lastLabel = label; }
+      this.label.mesh.position.copy(hit.point).add(new THREE.Vector3(0, 0.12, 0));
+      this.label.mesh.quaternion.copy(cam.quaternion);
+    }
+    if (this.hud.mesh.visible && now > this.hudUntil) this.hud.mesh.visible = false;
+  }
+
+  // ── driving ──
+  bindDrive() {
+    const hold = (id, key) => {
+      const el = document.getElementById(id); if (!el) return;
+      const on = (v) => (e) => { e.preventDefault(); this.input[key] = v; el.classList.toggle('on', !!v); if (v) navigator.vibrate?.(8); };
+      el.addEventListener('pointerdown', on(1)); for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) el.addEventListener(ev, on(0));
+    };
+    hold('dFwd', 'fwd'); hold('dBack', 'back');
+    const stick = document.getElementById('dStick'), knob = document.getElementById('dKnob');
+    if (!stick) return;
+    let id = null;
+    const move = (e) => {
+      const r = stick.getBoundingClientRect(), R = r.width / 2;
+      let x = (e.clientX - r.left - R) / R, y = (e.clientY - r.top - R) / R; const m = Math.hypot(x, y); if (m > 1) { x /= m; y /= m; }
+      this.input.sx = x; this.input.sy = y; knob.style.transform = `translate(${x * R * 0.6}px, ${y * R * 0.6}px)`;
+    };
+    stick.addEventListener('pointerdown', (e) => { e.preventDefault(); id = e.pointerId; stick.setPointerCapture(id); move(e); });
+    stick.addEventListener('pointermove', (e) => { if (e.pointerId === id) move(e); });
+    const end = (e) => { if (e.pointerId !== id) return; id = null; this.input.sx = this.input.sy = 0; knob.style.transform = ''; };
+    stick.addEventListener('pointerup', end); stick.addEventListener('pointercancel', end);
+  }
+
+  driveChair(dt) {
+    const I = this.input, K = I.keys;
+    const kf = (K.has('w') || K.has('arrowup') ? 1 : 0) - (K.has('s') || K.has('arrowdown') ? 1 : 0);
+    const kt = (K.has('d') || K.has('arrowright') ? 1 : 0) - (K.has('a') || K.has('arrowleft') ? 1 : 0);
+    const dz = (v) => Math.abs(v) < 0.12 ? 0 : v;
+    const fwd = THREE.MathUtils.clamp(I.fwd - I.back - dz(I.sy) + kf, -1, 1);
+    const turn = THREE.MathUtils.clamp(dz(I.sx) + kt, -1, 1);
+    // smooth motor: ramps up and coasts down, slower in reverse
+    const target = fwd * (fwd > 0 ? 1.5 : 0.8);
+    this.vel += (target - this.vel) * Math.min(1, dt * (target ? 3 : 5));
+    this.turnVel += (-turn * 1.7 - this.turnVel) * Math.min(1, dt * 6);
+    const c = this.chair;
+    c.yaw += this.turnVel * dt;
+    const dx = -Math.sin(c.yaw) * this.vel * dt, dzz = -Math.cos(c.yaw) * this.vel * dt;
+    if (!this.blocked(c.x + dx, c.z + dzz)) { c.x += dx; c.z += dzz; }
+    else if (!this.blocked(c.x + dx, c.z)) c.x += dx;
+    else if (!this.blocked(c.x, c.z + dzz)) c.z += dzz;
+    else this.vel *= -0.2;   // bumped into something
+    this.chairModel.position.set(c.x, 0, c.z); this.chairModel.rotation.y = c.yaw;
+    // the chair's own controls move with your input
+    const u = this.chairModel.userData;
+    u.stick.rotation.set(dz(I.sy) * 0.4 - kf * 0.3, 0, -turn * 0.4);
+    u.fwdBtn.material.emissiveIntensity = I.fwd || kf > 0 ? 2.5 : 0.4;
+    u.backBtn.material.emissiveIntensity = I.back || kf < 0 ? 2.5 : 0.4;
+    for (const w of u.wheels) w.rotation.x -= this.vel * dt / 0.32;
+  }
+
+  trackHand(dt) {
+    if (!this.hands || this.video.readyState < 2) return;
+    const now = performance.now();
+    if (now - (this.lastDetect ?? 0) < 45) { this.placeHand(); return; }   // ~20 Hz is plenty
+    this.lastDetect = now;
+    let res; try { res = this.hands.detectForVideo(this.video, now); } catch { return; }
+    const lm = res.landmarks?.[0];
+    if (!lm) { this.placeHand(); return; }
+    this.handSeen = now;
+    // smooth the joints a little
+    if (!this.hand) this.hand = lm.map((p) => ({ ...p }));
+    else lm.forEach((p, i) => { const q = this.hand[i]; q.x += (p.x - q.x) * 0.6; q.y += (p.y - q.y) * 0.6; q.z += (p.z - q.z) * 0.6; });
+    const d = (a, b) => Math.hypot(this.hand[a].x - this.hand[b].x, this.hand[a].y - this.hand[b].y);
+    this.pinchAmount = d(4, 8) / Math.max(1e-3, d(0, 9));
+    this.placeHand();
+  }
+
+  // put the 21 joints where the hand really is: same direction from your eyes as the camera sees it
+  placeHand() {
+    if (!this.hand) return;
+    const aspect = (this.video.videoWidth || 4) / (this.video.videoHeight || 3);
+    const th = Math.tan(CAM_HFOV / 2), tv = th / aspect;
+    const pos = this.bones.geometry.attributes.position;
+    const P = this.hand.map((p) => {
+      const depth = 0.42 - p.z * 0.6;
+      return new THREE.Vector3((p.x - 0.5) * 2 * th * depth, (0.5 - p.y) * 2 * tv * depth, -depth);
+    });
+    P.forEach((v, i) => this.joints[i].position.copy(v));
+    BONES.forEach(([a, b], i) => { pos.setXYZ(i * 2, P[a].x, P[a].y, P[a].z); pos.setXYZ(i * 2 + 1, P[b].x, P[b].y, P[b].z); });
+    pos.needsUpdate = true;
+  }
+
+  render() {
+    const r = this.renderer, { x: w, y: h } = this.size, cam = this.camera;
+    if (!this.stereo) {
+      cam.aspect = w / h; cam.fov = 70; cam.updateProjectionMatrix();
+      r.setScissorTest(false); r.setViewport(0, 0, w, h); r.render(this.scene, cam); return;
+    }
+    cam.aspect = (w / 2) / h; cam.fov = 80; cam.updateProjectionMatrix();
+    this.stereoCam.update(cam);
+    r.setScissorTest(true);
+    r.setScissor(0, 0, w / 2, h); r.setViewport(0, 0, w / 2, h); r.render(this.scene, this.stereoCam.cameraL);
+    r.setScissor(w / 2, 0, w / 2, h); r.setViewport(w / 2, 0, w / 2, h); r.render(this.scene, this.stereoCam.cameraR);
+    r.setScissorTest(false);
+  }
+}
+
+const UP = new THREE.Vector3(0, 1, 0);
+const EYE = 1.5;   // raised command chair
+
+// The president's chair: armoured, motorised, gold trim. You see it when you look down.
+function buildChair() {
+  const g = new THREE.Group();
+  const M = (c, r = 0.5, m = 0, e) => new THREE.MeshStandardMaterial({ color: c, roughness: r, metalness: m, ...(e ? { emissive: e, emissiveIntensity: 0.4 } : {}) });
+  const leather = M(0x1b1d22, 0.6), frame = M(0x2a2e34, 0.35, 0.8), gold = M(0xd4a53a, 0.25, 1);
+  const box = (w, h, d, m, x, y, z) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x, y, z); g.add(b); return b; };
+  box(0.56, 0.1, 0.52, leather, 0, 0.62, 0.05);                 // seat
+  box(0.56, 0.75, 0.1, leather, 0, 1.0, 0.33);                   // backrest
+  for (const s of [-1, 1]) {
+    box(0.09, 0.06, 0.5, leather, s * 0.33, 0.86, -0.02);         // armrests
+    box(0.1, 0.012, 0.5, gold, s * 0.33, 0.895, -0.02);
+    box(0.04, 0.24, 0.04, frame, s * 0.33, 0.73, 0.15);
+  }
+  // legs and shoes, so looking down feels like sitting
+  const trouser = M(0x16181c, 0.8), shoe = M(0x0b0b0c, 0.3, 0.2);
+  for (const s of [-0.11, 0.11]) {
+    const thigh = new THREE.Mesh(new THREE.CapsuleGeometry(0.075, 0.34, 4, 10), trouser); thigh.rotation.x = Math.PI / 2; thigh.position.set(s, 0.72, -0.12); g.add(thigh);
+    const shin = new THREE.Mesh(new THREE.CapsuleGeometry(0.06, 0.36, 4, 10), trouser); shin.position.set(s, 0.46, -0.36); shin.rotation.x = 0.2; g.add(shin);
+    box(0.1, 0.06, 0.24, shoe, s, 0.24, -0.46);
+  }
+  box(0.44, 0.03, 0.2, frame, 0, 0.2, -0.46);                     // footrest
+  const wheels = [];
+  for (const s of [-1, 1]) {
+    const w = new THREE.Mesh(new THREE.TorusGeometry(0.29, 0.035, 10, 36), frame); w.rotation.y = Math.PI / 2; w.position.set(s * 0.4, 0.32, 0.1);
+    const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.04, 16), gold); hub.rotation.z = Math.PI / 2; w.add(hub);
+    for (let k = 0; k < 4; k++) { const sp = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.56, 0.012), frame); sp.rotation.z = k * Math.PI / 4; w.add(sp); }
+    g.add(w); wheels.push(w);
+  }
+  // right armrest: joystick
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.04, 0.03, 18), frame); base.position.set(0.33, 0.905, -0.19); g.add(base);
+  const stick = new THREE.Group(); stick.position.set(0.33, 0.92, -0.19); g.add(stick);
+  const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.07, 8), frame); rod.position.y = 0.035; stick.add(rod);
+  const knob = new THREE.Mesh(new THREE.SphereGeometry(0.025, 16, 12), gold); knob.position.y = 0.075; stick.add(knob);
+  // left armrest: forward / back pads
+  const pad = (z, color) => { const b = box(0.06, 0.015, 0.05, M(0x101214, 0.4, 0.2, color), -0.33, 0.905, z); return b; };
+  const fwdBtn = pad(-0.22, 0x30ff80), backBtn = pad(-0.15, 0xff6a30);
+  g.userData = { stick, fwdBtn, backBtn, wheels };
+  g.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+  return g;
+}
+const sameTarget = (a, b) => a.object === b.object && (a.key ?? a.country?.id ?? a.place?.name ?? a.button) === (b.key ?? b.country?.id ?? b.place?.name ?? b.button);
+function yawOf(q) { const f = new THREE.Vector3(0, 0, -1).applyQuaternion(q); return Math.atan2(-f.x, -f.z); }
+function screenAngle() { return THREE.MathUtils.degToRad(screen.orientation?.angle ?? window.orientation ?? 0); }
+// device orientation → camera quaternion (the classic DeviceOrientationControls maths)
+const _e = new THREE.Euler(), _q1 = new THREE.Quaternion(-Math.sqrt(0.5), 0, 0, Math.sqrt(0.5)), _z = new THREE.Vector3(0, 0, 1);
+function deviceQuat(alpha, beta, gamma, orient) {
+  const d = THREE.MathUtils.degToRad;
+  _e.set(d(beta), d(alpha), -d(gamma), 'YXZ');
+  return new THREE.Quaternion().setFromEuler(_e).multiply(_q1).multiply(new THREE.Quaternion().setFromAxisAngle(_z, -orient));
+}
+
+// A floating text strip drawn on a canvas.
+export class HoloText {
+  constructor(w, h) {
+    this.canvas = document.createElement('canvas'); this.canvas.width = 1024; this.canvas.height = Math.round(1024 * h / w);
+    this.tex = new THREE.CanvasTexture(this.canvas); this.tex.colorSpace = THREE.SRGBColorSpace;
+    this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: this.tex, transparent: true, depthTest: false, toneMapped: false }));
+    this.mesh.renderOrder = 13;
+  }
+  draw(text) {
+    const g = this.canvas.getContext('2d'), W = this.canvas.width, H = this.canvas.height;
+    g.clearRect(0, 0, W, H);
+    g.font = `600 ${Math.round(H * 0.5)}px Inter, sans-serif`;
+    const tw = Math.min(W - 20, g.measureText(text).width + H);
+    g.fillStyle = 'rgba(6,10,14,.78)'; roundRect(g, (W - tw) / 2, 4, tw, H - 8, (H - 8) / 2); g.fill();
+    g.fillStyle = '#eef3f5'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, W / 2, H / 2 + 2, W - 40);
+    this.tex.needsUpdate = true;
+  }
+}
+
+// A floating panel with buttons (the intel file in VR).
+export class HoloPanel {
+  constructor(w, h) {
+    this.w = w; this.h = h;
+    this.canvas = document.createElement('canvas'); this.canvas.width = 1200; this.canvas.height = Math.round(1200 * h / w);
+    this.tex = new THREE.CanvasTexture(this.canvas); this.tex.colorSpace = THREE.SRGBColorSpace; this.tex.anisotropy = 8;
+    this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: this.tex, transparent: true, toneMapped: false, side: THREE.DoubleSide }));
+    this.mesh.name = 'holo'; this.mesh.visible = false; this.buttons = [];
+  }
+  // which button is at this uv
+  buttonAt(uv) {
+    const x = uv.x * this.canvas.width, y = (1 - uv.y) * this.canvas.height;
+    return this.buttons.find((b) => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h)?.id ?? null;
+  }
+}
+
+export function roundRect(g, x, y, w, h, r) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
