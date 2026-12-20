@@ -80,7 +80,7 @@ export class VRMode {
 
   async enter({ stereo }) {
     this.stereo = stereo; this.active = true;
-    document.body.classList.add('vr');
+    document.body.classList.add('vr'); document.body.classList.toggle('stereo', stereo);
     try { await document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }); } catch {}
     try { await screen.orientation?.lock?.('landscape'); } catch {}
     // iOS asks for motion permission; must be inside the tap that started VR
@@ -99,7 +99,7 @@ export class VRMode {
 
   exit() {
     this.active = false;
-    document.body.classList.remove('vr');
+    document.body.classList.remove('vr', 'stereo'); this.releaseChair();
     removeEventListener('deviceorientation', this.onOrient);
     removeEventListener('pointerup', this.onTap); removeEventListener('pointermove', this.onDrag);
     removeEventListener('keydown', this.onKey); removeEventListener('keyup', this.onKey);
@@ -131,7 +131,26 @@ export class VRMode {
 
   async startHands() {
     try {
-      this.stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 640 }, height: { ideal: 480 } } });
+      const size = { width: { ideal: 640 }, height: { ideal: 480 } };
+      this.stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, ...size } });
+      this.camHfov = CAM_HFOV; this.ultra = false;
+      // prefer the 0.5× ultra-wide lens: it sits lower on the phone, so headsets usually leave it uncovered, and it sees more of your hands
+      try {
+        const devs = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'videoinput');
+        const uw = devs.find((d) => /ultra ?wide|0\.5|超広角|ultra/i.test(d.label) && !/front|user/i.test(d.label));
+        const cur = this.stream.getVideoTracks()[0];
+        if (uw && cur.getSettings().deviceId !== uw.deviceId) {
+          cur.stop();
+          this.stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { deviceId: { exact: uw.deviceId }, ...size } });
+          this.ultra = true;
+        } else if (uw) this.ultra = true;
+        else {
+          // Android: some phones expose the ultra-wide as zoom below 1×
+          const cap = cur.getCapabilities?.();
+          if (cap?.zoom && cap.zoom.min < 1) { await cur.applyConstraints({ advanced: [{ zoom: cap.zoom.min }] }); this.ultra = true; }
+        }
+      } catch (e) { console.warn('ultra-wide camera not available', e); }
+      if (this.ultra) this.camHfov = THREE.MathUtils.degToRad(104);
       this.video.srcObject = this.stream; await this.video.play();
     } catch { this.say('No camera: look at things to select them, or tap'); return; }
     this.say('Loading hand tracking…');
@@ -140,7 +159,7 @@ export class VRMode {
       const files = await FilesetResolver.forVisionTasks(`${MP}/wasm`);
       const make = (delegate) => HandLandmarker.createFromOptions(files, { baseOptions: { modelAssetPath: HAND_MODEL, delegate }, runningMode: 'VIDEO', numHands: 1, minHandDetectionConfidence: 0.5, minTrackingConfidence: 0.5 });
       try { this.hands = await make('GPU'); } catch { this.hands = await make('CPU'); }
-      this.say('Hands ready · point, then pinch to select');
+      this.say(`Hands ready${this.ultra ? ' (0.5× camera)' : ''} · point, then pinch`);
     } catch (e) { console.error(e); this.say('Hand tracking could not load: look and hold to select'); }
   }
 
@@ -168,6 +187,7 @@ export class VRMode {
       head = new THREE.Quaternion().setFromAxisAngle(UP, this.yawOffset).multiply(this.devQ);
     } else head = new THREE.Quaternion().setFromEuler(new THREE.Euler(this.pitch, this.yaw, 0, 'YXZ'));
     cam.quaternion.copy(chairQ).multiply(head);
+    this.headYaw = yawOf(head);
     cam.updateMatrixWorld(true);
 
     this.trackHand(dt);
@@ -181,21 +201,33 @@ export class VRMode {
       const tip = this.joints[8].getWorldPosition(new THREE.Vector3());
       const dir = tip.clone().sub(cam.getWorldPosition(new THREE.Vector3())).normalize();
       this.ray.set(cam.getWorldPosition(new THREE.Vector3()), dir);
-      hit = this.pick(this.ray);
+      hit = this.pickChair(this.ray) ?? this.pick(this.ray);
       this.pointHit = hit; this.gazeHit = null;
       const end = hit ? hit.point : tip.clone().addScaledVector(dir, 3);
       this.laser.geometry.setFromPoints([tip, end]); this.laser.visible = true;
       this.reticle.visible = false; this.dwellRing.visible = false;
       // pinch with hysteresis
       const p = this.pinchAmount;
-      if (!this.pinching && p < 0.33) { this.pinching = true; this.select(hit); }
-      else if (this.pinching && p > 0.5) this.pinching = false;
+      if (!this.pinching && p < 0.33) {
+        this.pinching = true;
+        if (hit?.chair) this.grabChair(hit.chair); else this.select(hit);
+      } else if (this.pinching && p > 0.5) { this.pinching = false; this.releaseChair(); }
+      if (this.grab === 'stick' && this.pinchPt) {
+        // drag the joystick: move your pinched hand forward/back/left/right
+        const d = this.pinchPt.clone().sub(this.grab0);
+        this.input.hsx = THREE.MathUtils.clamp(d.x / 0.08, -1, 1);
+        this.input.hsy = THREE.MathUtils.clamp(-d.y / 0.06, -1, 1);
+      }
       this.joints[8].material.color.setHex(this.pinching ? 0xffffff : 0xffc247);
     } else {
+      if (this.pinching) { this.pinching = false; this.releaseChair(); }
       this.laser.visible = false;
       this.ray.setFromCamera(new THREE.Vector2(0, 0), cam);
-      hit = this.pick(this.ray);
+      hit = this.pickChair(this.ray) ?? this.pick(this.ray);
       this.gazeHit = hit; this.pointHit = null;
+      // hands-free: look at the ▲ or ▼ pad to drive, then steer by looking where you want to go
+      this.input.gfwd = hit?.chair === 'fwd' && this.dwellT > 0.4 ? 1 : 0;
+      this.input.gback = hit?.chair === 'back' && this.dwellT > 0.4 ? 1 : 0;
       this.reticle.visible = true;
       // dwell to select
       const same = hit && this.dwellHit && sameTarget(hit, this.dwellHit);
@@ -203,7 +235,8 @@ export class VRMode {
       this.dwellRing.visible = this.dwellT > 0.2;
       this.dwellRing.geometry.dispose();
       this.dwellRing.geometry = new THREE.RingGeometry(0.011, 0.014, 32, 1, Math.PI / 2, -Math.min(1, this.dwellT / DWELL) * Math.PI * 2);
-      if (this.dwellT >= DWELL) { this.dwellT = -0.8; this.select(hit); }
+      if (this.dwellT >= DWELL && !hit?.chair) { this.dwellT = -0.8; this.select(hit); }
+      if (hit?.chair) this.dwellRing.visible = false;
     }
     this.cursor.visible = !!hit;
     if (hit) {
@@ -214,11 +247,27 @@ export class VRMode {
     this.label.mesh.visible = !!label;
     if (label && hit) {
       if (label !== this.lastLabel) { this.label.draw(label); this.lastLabel = label; }
-      this.label.mesh.position.copy(hit.point).add(new THREE.Vector3(0, 0.12, 0));
+      const sc = THREE.MathUtils.clamp(hit.point.distanceTo(cam.position) * 0.45, 0.25, 1.2); this.label.mesh.scale.setScalar(sc);
+      this.label.mesh.position.copy(hit.point).add(new THREE.Vector3(0, 0.12 * sc, 0));
       this.label.mesh.quaternion.copy(cam.quaternion);
     }
     if (this.hud.mesh.visible && now > this.hudUntil) this.hud.mesh.visible = false;
   }
+
+  // ── the chair's own controls, reachable by hand or gaze ──
+  pickChair(ray) {
+    if (!this.chairModel.visible) return null;
+    const h = ray.intersectObjects(this.chairModel.userData.hits, false)[0];
+    return h ? { type: 'chair', chair: h.object.name.slice(6), key: h.object.name, point: h.point, face: h.face, object: h.object } : null;
+  }
+  grabChair(which) {
+    navigator.vibrate?.(12);
+    this.grab = which;
+    if (which === 'stick') this.grab0 = this.pinchPt?.clone() ?? new THREE.Vector3();
+    if (which === 'fwd') this.input.hfwd = 1;
+    if (which === 'back') this.input.hback = 1;
+  }
+  releaseChair() { this.grab = null; Object.assign(this.input, { hsx: 0, hsy: 0, hfwd: 0, hback: 0 }); }
 
   // ── driving ──
   bindDrive() {
@@ -249,8 +298,10 @@ export class VRMode {
     const kf = (K.has('w') || K.has('arrowup') ? 1 : 0) - (K.has('s') || K.has('arrowdown') ? 1 : 0);
     const kt = (K.has('d') || K.has('arrowright') ? 1 : 0) - (K.has('a') || K.has('arrowleft') ? 1 : 0);
     const dz = (v) => Math.abs(v) < 0.12 ? 0 : v;
-    const fwd = THREE.MathUtils.clamp(I.fwd - I.back - dz(I.sy) + kf, -1, 1);
-    const turn = THREE.MathUtils.clamp(dz(I.sx) + kt, -1, 1);
+    const fwd = THREE.MathUtils.clamp(I.fwd - I.back + (I.hfwd || 0) - (I.hback || 0) + (I.gfwd || 0) - (I.gback || 0) - dz(I.sy) - dz(I.hsy || 0) + kf, -1, 1);
+    let turn = THREE.MathUtils.clamp(dz(I.sx) + dz(I.hsx || 0) + kt, -1, 1);
+    // no steering input while rolling: the chair gently turns toward where you are looking
+    if (!turn && Math.abs(this.vel) > 0.2 && this.headYaw != null && Math.abs(this.headYaw) > 0.35) turn = THREE.MathUtils.clamp(-this.headYaw / 0.9, -0.7, 0.7);
     // smooth motor: ramps up and coasts down, slower in reverse
     const target = fwd * (fwd > 0 ? 1.5 : 0.8);
     this.vel += (target - this.vel) * Math.min(1, dt * (target ? 3 : 5));
@@ -265,9 +316,10 @@ export class VRMode {
     this.chairModel.position.set(c.x, 0, c.z); this.chairModel.rotation.y = c.yaw;
     // the chair's own controls move with your input
     const u = this.chairModel.userData;
-    u.stick.rotation.set(dz(I.sy) * 0.4 - kf * 0.3, 0, -turn * 0.4);
-    u.fwdBtn.material.emissiveIntensity = I.fwd || kf > 0 ? 2.5 : 0.4;
-    u.backBtn.material.emissiveIntensity = I.back || kf < 0 ? 2.5 : 0.4;
+    u.stick.rotation.set(dz(I.sy + (I.hsy || 0)) * 0.4 - kf * 0.3, 0, -turn * 0.4);
+    u.knob.material.emissiveIntensity = this.grab === 'stick' ? 1.2 : 0;
+    u.fwdBtn.material.emissiveIntensity = I.fwd || I.hfwd || I.gfwd || kf > 0 ? 2.5 : 0.4;
+    u.backBtn.material.emissiveIntensity = I.back || I.hback || I.gback || kf < 0 ? 2.5 : 0.4;
     for (const w of u.wheels) w.rotation.x -= this.vel * dt / 0.32;
   }
 
@@ -295,7 +347,7 @@ export class VRMode {
     // camera frames arrive portrait when the page is portrait: turn them to match how you hold the phone
     const turn = this.rot && vh > vw ? this.rot : 0;
     const aspect = turn ? vh / vw : vw / vh;
-    const th = Math.tan(CAM_HFOV / 2), tv = th / aspect;
+    const th = Math.tan((this.camHfov ?? CAM_HFOV) / 2), tv = th / aspect;
     const pos = this.bones.geometry.attributes.position;
     const P = this.hand.map((p) => {
       const depth = 0.42 - p.z * 0.6;
@@ -304,6 +356,7 @@ export class VRMode {
       return new THREE.Vector3((u - 0.5) * 2 * th * depth, (0.5 - v) * 2 * tv * depth, -depth);
     });
     P.forEach((v, i) => this.joints[i].position.copy(v));
+    this.pinchPt = P[4].clone().add(P[8]).multiplyScalar(0.5);
     BONES.forEach(([a, b], i) => { pos.setXYZ(i * 2, P[a].x, P[a].y, P[a].z); pos.setXYZ(i * 2 + 1, P[b].x, P[b].y, P[b].z); });
     pos.needsUpdate = true;
   }
@@ -358,11 +411,13 @@ function buildChair() {
   const base = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.04, 0.03, 18), frame); base.position.set(0.33, 0.905, -0.19); g.add(base);
   const stick = new THREE.Group(); stick.position.set(0.33, 0.92, -0.19); g.add(stick);
   const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.07, 8), frame); rod.position.y = 0.035; stick.add(rod);
-  const knob = new THREE.Mesh(new THREE.SphereGeometry(0.025, 16, 12), gold); knob.position.y = 0.075; stick.add(knob);
+  const knob = new THREE.Mesh(new THREE.SphereGeometry(0.03, 16, 12), new THREE.MeshStandardMaterial({ color: 0xd4a53a, roughness: 0.3, metalness: 0.6, emissive: 0xffc247, emissiveIntensity: 0 })); knob.position.y = 0.075; stick.add(knob);
   // left armrest: forward / back pads
   const pad = (z, color) => { const b = box(0.06, 0.015, 0.05, M(0x101214, 0.4, 0.2, color), -0.33, 0.905, z); return b; };
   const fwdBtn = pad(-0.22, 0x30ff80), backBtn = pad(-0.15, 0xff6a30);
-  g.userData = { stick, fwdBtn, backBtn, wheels };
+  const hitBox = (name, w, h, d, x, y, z) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshBasicMaterial({ visible: false })); m.position.set(x, y, z); m.name = 'chair:' + name; g.add(m); return m; };
+  const hits = [hitBox('stick', 0.16, 0.18, 0.16, 0.33, 0.97, -0.19), hitBox('fwd', 0.14, 0.08, 0.075, -0.33, 0.92, -0.235), hitBox('back', 0.14, 0.08, 0.075, -0.33, 0.92, -0.14)];
+  g.userData = { stick, knob, fwdBtn, backBtn, wheels, hits };
   g.traverse((o) => { if (o.isMesh) o.castShadow = true; });
   return g;
 }

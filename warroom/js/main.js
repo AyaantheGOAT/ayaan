@@ -266,6 +266,7 @@ function vrHover(h) {
     if (h.place) return h.place.name;
     if (h.country) return h.country.id === ARMA_ID ? 'Arma · you' : (nameOf(h.country.id) ?? 'Unidentified nation');
   } else map.setHover(null, null);
+  if (h?.type === 'chair') return { stick: 'Joystick · pinch and move to steer', fwd: 'Forward · pinch or look to roll', back: 'Reverse · pinch or look' }[h.chair];
   if (h?.type === 'prop') return PROPS[h.key].name;
   if (h?.type === 'monitor') return { cam: 'Live camera', state: 'State TV', foreign: 'Foreign news' }[h.key];
   return null;

@@ -91,6 +91,7 @@
   body.vr #vrExit { display: block; }
   #drive { display: none; }
   body.vr #drive { display: block; }
+  body.vr.stereo #drive { display: none; }
   #drive > * { position: fixed; bottom: 22px; z-index: 7; touch-action: none; user-select: none; -webkit-user-select: none; }
   .dleft { left: 22px; display: flex; flex-direction: column; gap: 10px; }
   .dleft button { width: 66px; height: 66px; border-radius: 18px; background: rgba(10, 14, 18, 0.55); border: 1px solid rgba(255,255,255,.18); color: #fff; font-size: 22px; touch-action: none; }
@@ -150,7 +151,7 @@
   <div class="vrcard">
     <h2>Step into the room</h2>
     <p>Your phone becomes the headset. Turn your head to look around the table. Hold a hand up in front of the camera to point, then <b>pinch</b> thumb and index finger to select. No hands? Look at something and hold still, or tap the screen.</p>
-    <p>You’re in the chair now: <b>▲ ▼</b> on the left roll you forward and back, the <b>stick</b> on the right steers. On a keyboard: WASD.</p>
+    <p>You’re in a chair. Look down: <b>pinch the gold joystick</b> on your right armrest and move your hand to drive, or pinch the green ▲ / orange ▼ pads on the left. No hands? Look at a pad to roll and look where you want to go to steer.</p>
     <p class="vrsmall">Hold the phone sideways (works even with rotation lock on). Double-tap to recenter. Hand tracking uses the back camera, so your headset needs an open camera window.</p>
     <button id="vrStereo" class="vrgo">Headset (split screen)</button>
     <button id="vrMono" class="vrgo alt">No headset (hold the phone up)</button>
