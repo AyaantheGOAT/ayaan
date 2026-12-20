@@ -56,15 +56,17 @@ export function successRate(skills, opp) {
     if (!need) continue;
     p *= sigmoid(((skills[dim] ?? 0) - need) / TUNING.sigmoidScale + 2); // meeting the bar exactly ≈ 88% for that dimension
   }
+  // research says this play rarely pays off even when done well (e.g. founder replies): cap it
+  if (opp.pCap) p = Math.min(p, opp.pCap);
   // hard GPA floors (published minimums) are a wall, not a slope
   if (opp.hardGpa && (skills.academics ?? 0) < academicsFromGpa(opp.hardGpa)) p *= 0.05;
   return clamp(p, TUNING.successFloor * 0.5, TUNING.successCap);
 }
 
-export function effortHours(skills, opp) {
+export function effortHours(skills, opp, pathId) {
   const base = (opp.hours || 0) + (opp.weekly || 0) * 4; // first month of commitment
   const comm = skills.communication ?? 0;
-  const socialDrag = 1 + ((opp.stress || 0) / 10) * (Math.max(0, 60 - comm) / 60) * TUNING.stressWeight;
+  const socialDrag = 1 + ((opp.stress || 0) / 10) * (Math.max(0, 60 - comm) / 60) * TUNING.stressWeight * (pathId === 'finesse' ? 2.5 : 1);
   let gap = 0;
   for (const [dim, need] of Object.entries(requirements(opp))) gap += Math.max(0, need - (skills[dim] ?? 0));
   return base * socialDrag + gap * TUNING.gapHoursPerPoint;
@@ -80,7 +82,7 @@ export function band(ratio) {
 
 export function evaluate(skills, opp, pathId) {
   const success = successRate(skills, opp);
-  const effort = effortHours(skills, opp);
+  const effort = effortHours(skills, opp, pathId);
   const ret = returnFor(opp, pathId);
   const effortFactor = 1 / Math.pow(1 + effort / TUNING.effortScale, TUNING.effortPower);
   const ratio = 100 * (ret / 10) * success * effortFactor;

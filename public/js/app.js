@@ -4,7 +4,7 @@ import { startSync, desktopInstall } from './sync.js';
 import { sound } from './sound.js';
 import { Skyline, PER_BUILDING } from './skyline.js';
 import { paths } from './data/paths.js';
-import { opportunities } from './data/opportunities.js';
+import { opportunities, LENSES } from './data/opportunities.js';
 import { DIMENSIONS, BENCHMARKS, MOVES } from './data/profile.js';
 import * as M from './model.js';
 import { buildDay, butlerLines, ymd, weekOf } from './briefing.js';
@@ -24,7 +24,7 @@ const DISTRICTS = ['Empty lot', 'Corner shop', 'Main Street', 'Old Town', 'Midto
 const district = (n) => DISTRICTS[Math.min(DISTRICTS.length - 1, Math.floor(Math.sqrt(n) * 1.3))];
 
 // ---------- helpers ----------
-function lens() { return ui.oppLens || store.get().adopted?.pathId || 'ib'; }
+function lens() { return ui.oppLens || (store.get().finesse ? 'finesse' : store.get().adopted?.pathId || 'ib'); }
 function skills() { return M.skillsOf(store.get().profile); }
 function pathById(id) { return paths.find((p) => p.id === id); }
 function oppById(id) { return opportunities.find((o) => o.id === id); }
@@ -222,6 +222,7 @@ function viewToday() {
           <div class="kicker">${esc(date)}${path ? ` · week ${b.week} of the ${esc(path.name)} plan` : ''}</div>
           <h1 id="butler-h">${esc(lines[0])}</h1>
           <div id="butler-body">${lines.slice(1).map((l) => `<p>${esc(l)}</p>`).join('')}</div>
+          <div class="btn-row" style="margin-top:10px"><button class="btn small ${lens() === 'finesse' ? 'red' : 'ghost butler-ghost'}" data-action="finesse">${lens() === 'finesse' ? 'Finesse mode on' : 'Turn on Finesse mode'}</button></div>
         </div>
         <div class="section-head" style="margin-top:22px"><h2>Today</h2><span class="mono small muted">${done}/${b.sessionsToday.length} sessions</span></div>
         ${agenda}
@@ -457,7 +458,7 @@ function closeModal() {
 
 function viewOpps() {
   const st = store.get(), s = skills(), L = lens();
-  const kinds = ['all', 'club', 'event', 'program', 'internship', 'posting', 'skill'];
+  const kinds = ['all', 'gig', 'tactic', 'tool', 'club', 'event', 'program', 'internship', 'posting', 'skill'];
   const hrs = st.profile.weeklyPrepHours || 8;
   const rows = opportunities
     .filter((o) => ui.oppKind === 'all' || o.kind === ui.oppKind)
@@ -467,7 +468,8 @@ function viewOpps() {
     <div class="section-head"><h1>Opportunities</h1><span class="mono small muted">${rows.length} items · Rutgers + national research checked 2026-12-20</span></div>
     <div class="filters">
       <div class="seg">${kinds.map((k) => `<button aria-pressed="${ui.oppKind === k}" data-action="kind" data-k="${k}">${k}</button>`).join('')}</div>
-      <label class="mono small">Value for <select id="lens">${paths.map((p) => `<option value="${p.id}" ${p.id === L ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></label>
+      <label class="mono small">Value for <select id="lens">${[...LENSES, ...paths].map((p) => `<option value="${p.id}" ${p.id === L ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></label>
+      <button class="btn small ${L === 'finesse' ? 'red' : 'ghost'}" data-action="finesse">${L === 'finesse' ? 'Finesse mode on' : 'Finesse mode'}</button>
     </div>
     <p class="small muted">Ratio = return × chance it goes well ÷ effort, scored for you today. "Good in" assumes you put all ${hrs} prep hours a week toward that one thing. The red dashed line on each curve is where the ratio turns good.</p>
     <div>${rows.map(({ o, e, w }) => {
@@ -476,7 +478,7 @@ function viewOpps() {
       const date = Object.entries(o.dates || {}).map(([k, v]) => `${k.replace(/_/g, ' ')}: ${v}`).join(' · ');
       return `<div class="opp ${ui.openOpp === o.id ? 'open' : ''}" data-action="opp-toggle" data-id="${esc(o.id)}">
         <div><div class="name">${esc(o.name)}</div>
-          <div class="meta"><span class="chip">${esc(o.kind)}</span>${o.scope === 'National' ? '<span class="chip brass">national</span>' : ''}${o.hardGate ? `<span class="chip red">${esc(o.hardGate)}</span>` : ''}${o.safe ? '<span class="chip green">low stakes</span>' : ''}${done ? '<span class="chip brass">done</span>' : ''}</div></div>
+          <div class="meta"><span class="chip">${esc(o.kind)}</span>${o.scope === 'National' ? '<span class="chip brass">national</span>' : ''}${o.verdict === 'scam-ish' ? '<span class="chip red">scam-ish: avoid</span>' : o.verdict === 'skip' ? '<span class="chip red">skip</span>' : o.verdict ? `<span class="chip green">${esc(o.verdict)}</span>` : ''}${o.pay && /\$/.test(o.pay) && !/cost/i.test(o.pay) ? `<span class="chip brass">${esc(o.pay.replace(/\/hr.*/, ""))}/hr</span>` : ''}${o.socialLoad != null ? `<span class="chip">social ${o.socialLoad}/10</span>` : ''}${o.hardGate ? `<span class="chip red">${esc(o.hardGate)}</span>` : ''}${o.safe ? '<span class="chip green">low stakes</span>' : ''}${done ? '<span class="chip brass">done</span>' : ''}</div></div>
         <div><div class="stat-row" style="grid-template-columns:1fr 34px; margin:0">${meter(e.ratio, 70, e.band.key)}<span class="val band ${e.band.key}">${Math.round(e.ratio)}</span></div>
           <div class="nums">${pct(e.success)} chance · ~${Math.round(e.effort)} h · return ${e.ret}/10</div></div>
         <div>${sparkline(w.curve.slice(0, Math.max(8, (w.weeks ?? 40) + 4)))}<div class="nums">${w.weeks === 0 ? 'Good now' : w.weeks == null ? 'Not good within 78 wks' : `Good in ~${w.weeks} wks`}</div></div>
@@ -610,6 +612,12 @@ document.addEventListener('click', (e) => {
       sound.play('stamp');
       setTimeout(() => { award(pts, { target: { getBoundingClientRect: () => r0 } }); render(); $('#real-resume')?.classList.add('flash'); }, 420);
       break;
+    }
+    case 'finesse': {
+      const on = lens() !== 'finesse';
+      store.mutate((x) => { x.finesse = on; }); ui.oppLens = null;
+      sound.play(on ? 'unlock' : 'tap'); if (on) toast('Finesse mode: ranked by money and leverage per hour, social stuff pushed down.');
+      render(); break;
     }
     case 'verdict': {
       const order = ['career', 'college', 'gpa', 'ignore'];

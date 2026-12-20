@@ -408,3 +408,5 @@ button.vchip:hover { background: #fff6dc; } button.vchip:active { transform: tra
 .vbar .career { background: var(--great); } .vbar .college { background: #2c5d7a; } .vbar .gpa { background: var(--brass); } .vbar .ignore { background: #c9bfa6; }
 .sitem { display: grid; grid-template-columns: 1fr auto; gap: 12px; align-items: center; padding: 9px 0; border-bottom: 1px dashed var(--rule); }
 .sitem b { font-weight: 600; }
+
+.butler-ghost { --fg: var(--paper); box-shadow: inset 0 0 0 1px var(--paper), 0 3px 0 rgba(0,0,0,.4) !important; }

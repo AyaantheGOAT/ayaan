@@ -2,12 +2,21 @@
 // follows you across devices and survives updates. Falls back to this browser's storage.
 import { store } from './store.js';
 
-const DOC = (id) => `data/users/${id}/ledger/state`;
+// data/users/<id> is a private collection; a document needs an even number of segments.
+const DOC = (id) => `data/users/${id}/state`;
+
+// window.claude is injected after this module first runs, so wait for it.
+async function claudeReady(ms = 15000) {
+  const t0 = Date.now();
+  while (!window.claude?.use) { if (Date.now() - t0 > ms) return null; await new Promise((r) => setTimeout(r, 150)); }
+  return window.claude;
+}
 
 export async function startSync(onRemoteLoaded) {
   try {
-    if (!window.claude?.use) return 'local';
-    const [db, user] = await Promise.all([window.claude.use('db'), window.claude.use('user')]);
+    const claude = await claudeReady();
+    if (!claude) return 'local';
+    const [db, user] = await Promise.all([claude.use('db'), claude.use('user')]);
     if (!db || !user) return 'local';
     const id = await user.id();
     if (!id) return 'local';
@@ -21,7 +30,7 @@ export async function startSync(onRemoteLoaded) {
     const flush = async () => {
       if (writing || !pending) return;
       writing = true; const s = pending; pending = null;
-      try { await ref.set({ json: JSON.stringify(s), savedAt: s.savedAt }); } catch { /* retry on next change */ }
+      try { await ref.set({ json: JSON.stringify(s), savedAt: s.savedAt }); } catch (err) { console.warn('ledger sync write failed', err); }
       writing = false; if (pending) flush();
     };
     store.setRemoteSaver((s) => { pending = s; clearTimeout(timer); timer = setTimeout(flush, 800); });
@@ -34,7 +43,8 @@ export async function startSync(onRemoteLoaded) {
 
 export async function desktopInstall() {
   try {
-    const d = await window.claude?.use?.('desktop');
+    const claude = await claudeReady(8000);
+    const d = await claude?.use?.('desktop');
     if (!d?.install) return null;
     const st = await d.install.state();
     if (st === 'available') return { label: 'Install as Mac app', go: () => d.install.request() };
