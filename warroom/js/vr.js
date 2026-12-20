@@ -52,7 +52,19 @@ export class VRMode {
     this.label = new HoloText(0.42, 0.07); this.label.mesh.visible = false; scene.add(this.label.mesh);
 
     this.video = document.createElement('video'); this.video.playsInline = true; this.video.muted = true;
-    this.onOrient = (e) => { if (e.alpha != null) this.devQ = deviceQuat(e.alpha, e.beta, e.gamma, screenAngle()); };
+    this.rot = 0;   // 90 / -90 when the page is stuck in portrait but the phone is held sideways
+    this.onOrient = (e) => {
+      if (e.alpha == null) return;
+      if (this.active && innerHeight > innerWidth) {
+        // which way is the phone turned? pick the side that keeps the view upright
+        const upY = (deg) => new THREE.Vector3(0, 1, 0).applyQuaternion(deviceQuat(e.alpha, e.beta, e.gamma, THREE.MathUtils.degToRad(deg))).y;
+        let want = this.rot;
+        if (!want) want = upY(90) >= upY(-90) ? 90 : -90;
+        else if (upY(want) < -0.3) want = -want;
+        if (want !== this.rot) { this.rot = want; this.yawOffset = null; this.applyRot(); }
+      } else if (this.rot) { this.rot = 0; this.applyRot(); }
+      this.devQ = deviceQuat(e.alpha, e.beta, e.gamma, this.rot ? THREE.MathUtils.degToRad(this.rot) : screenAngle());
+    };
     this.taps = [];
     this.onTap = (e) => {
       if (e.target.closest?.('#vrExit, #drive')) return;
@@ -92,6 +104,7 @@ export class VRMode {
     removeEventListener('pointerup', this.onTap); removeEventListener('pointermove', this.onDrag);
     removeEventListener('keydown', this.onKey); removeEventListener('keyup', this.onKey);
     this.chairModel.visible = false; this.input.keys.clear();
+    if (this.rot) { this.rot = 0; this.applyRot(); }
     this.stream?.getTracks().forEach((t) => t.stop()); this.stream = null; this.wake?.release?.();
     this.renderer.setScissorTest(false); this.renderer.shadowMap.autoUpdate = true;
     this.renderer.setPixelRatio(this.savedRatio ?? 1.5);
@@ -100,7 +113,19 @@ export class VRMode {
     try { screen.orientation?.unlock?.(); } catch {}
   }
 
-  resize() { const s = this.renderer.getSize(new THREE.Vector2()); this.size = s; }
+  resize() {
+    if (this.active && this.rot) this.renderer.setSize(innerHeight, innerWidth);
+    this.size = this.renderer.getSize(new THREE.Vector2());
+  }
+
+  // turn the whole page sideways ourselves when the OS won't
+  applyRot() {
+    const b = document.body;
+    b.classList.toggle('rot90', this.rot === 90); b.classList.toggle('rotm90', this.rot === -90);
+    if (this.rot) { b.style.width = innerHeight + 'px'; b.style.height = innerWidth + 'px'; this.renderer.setSize(innerHeight, innerWidth); }
+    else { b.style.width = b.style.height = ''; this.renderer.setSize(innerWidth, innerHeight); }
+    this.size = this.renderer.getSize(new THREE.Vector2());
+  }
 
   recenter() { this.yawOffset = null; this.say('Recentered'); navigator.vibrate?.(20); }
 
@@ -208,7 +233,9 @@ export class VRMode {
     let id = null;
     const move = (e) => {
       const r = stick.getBoundingClientRect(), R = r.width / 2;
-      let x = (e.clientX - r.left - R) / R, y = (e.clientY - r.top - R) / R; const m = Math.hypot(x, y); if (m > 1) { x /= m; y /= m; }
+      let x = (e.clientX - r.left - R) / R, y = (e.clientY - r.top - R) / R;
+      if (this.rot === 90) [x, y] = [y, -x]; else if (this.rot === -90) [x, y] = [-y, x];
+      const m = Math.hypot(x, y); if (m > 1) { x /= m; y /= m; }
       this.input.sx = x; this.input.sy = y; knob.style.transform = `translate(${x * R * 0.6}px, ${y * R * 0.6}px)`;
     };
     stick.addEventListener('pointerdown', (e) => { e.preventDefault(); id = e.pointerId; stick.setPointerCapture(id); move(e); });
@@ -264,12 +291,17 @@ export class VRMode {
   // put the 21 joints where the hand really is: same direction from your eyes as the camera sees it
   placeHand() {
     if (!this.hand) return;
-    const aspect = (this.video.videoWidth || 4) / (this.video.videoHeight || 3);
+    const vw = this.video.videoWidth || 4, vh = this.video.videoHeight || 3;
+    // camera frames arrive portrait when the page is portrait: turn them to match how you hold the phone
+    const turn = this.rot && vh > vw ? this.rot : 0;
+    const aspect = turn ? vh / vw : vw / vh;
     const th = Math.tan(CAM_HFOV / 2), tv = th / aspect;
     const pos = this.bones.geometry.attributes.position;
     const P = this.hand.map((p) => {
       const depth = 0.42 - p.z * 0.6;
-      return new THREE.Vector3((p.x - 0.5) * 2 * th * depth, (0.5 - p.y) * 2 * tv * depth, -depth);
+      const u = turn === 90 ? p.y : turn === -90 ? 1 - p.y : p.x;
+      const v = turn === 90 ? 1 - p.x : turn === -90 ? p.x : p.y;
+      return new THREE.Vector3((u - 0.5) * 2 * th * depth, (0.5 - v) * 2 * tv * depth, -depth);
     });
     P.forEach((v, i) => this.joints[i].position.copy(v));
     BONES.forEach(([a, b], i) => { pos.setXYZ(i * 2, P[a].x, P[a].y, P[a].z); pos.setXYZ(i * 2 + 1, P[b].x, P[b].y, P[b].z); });

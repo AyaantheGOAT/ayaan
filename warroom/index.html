@@ -99,6 +99,9 @@
   #dKnob { width: 56px; height: 56px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #ffe3a0, #c9952a); box-shadow: 0 4px 14px rgba(0,0,0,.5); pointer-events: none; }
   body.vr .ui, body.vr #tip { display: none !important; }
   body.vr { cursor: none; }
+  body.rot90, body.rotm90 { position: fixed; top: 0; left: 0; overflow: hidden; transform-origin: top left; }
+  body.rot90 { transform: rotate(90deg) translateY(-100%); }
+  body.rotm90 { transform: rotate(-90deg) translateX(-100%); }
 
   #boot { position: fixed; inset: 0; z-index: 9; display: grid; place-content: center; text-align: center; background: #050608; transition: opacity 0.8s; }
   #boot.done { opacity: 0; pointer-events: none; }
@@ -148,7 +151,7 @@
     <h2>Step into the room</h2>
     <p>Your phone becomes the headset. Turn your head to look around the table. Hold a hand up in front of the camera to point, then <b>pinch</b> thumb and index finger to select. No hands? Look at something and hold still, or tap the screen.</p>
     <p>You’re in the chair now: <b>▲ ▼</b> on the left roll you forward and back, the <b>stick</b> on the right steers. On a keyboard: WASD.</p>
-    <p class="vrsmall">Rotate to landscape. Double-tap to recenter. Hand tracking uses the back camera, so your headset needs an open camera window.</p>
+    <p class="vrsmall">Hold the phone sideways (works even with rotation lock on). Double-tap to recenter. Hand tracking uses the back camera, so your headset needs an open camera window.</p>
     <button id="vrStereo" class="vrgo">Headset (split screen)</button>
     <button id="vrMono" class="vrgo alt">No headset (hold the phone up)</button>
     <button id="vrCancel" class="vrlink">Not now</button>
