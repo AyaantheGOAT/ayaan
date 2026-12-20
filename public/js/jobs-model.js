@@ -22,7 +22,8 @@ export const FAMILY = {
   am:        { label: 'Asset & wealth mgmt', req: { communication: 45, interview: 50, finance: 45, technical: 35 }, gpa: 3.3, funnel: 0.10, prep: 18, fit: { ib: 8, corpfin: 7, consulting: 5, swe: 3 } },
   risk:      { label: 'Risk, credit & audit', req: { interview: 45, finance: 40, technical: 40 }, gpa: 3.2, funnel: 0.14, prep: 12, fit: { ib: 5, corpfin: 7, consulting: 5, swe: 3 } },
   corpfin:   { label: 'Corporate finance', req: { communication: 40, interview: 45, finance: 40, technical: 40 }, gpa: 3.2, funnel: 0.12, prep: 12, fit: { ib: 6, corpfin: 10, consulting: 5, swe: 2 } },
-  ai:        { label: 'AI & automation', req: { building: 50, interview: 40, communication: 35 }, gpa: 3.0, funnel: 0.15, prep: 10, fit: { ib: 5, corpfin: 6, consulting: 6, swe: 9 } },
+  ai:        { label: 'AI in business', req: { building: 45, interview: 45, communication: 40, technical: 25 }, gpa: 3.0, funnel: 0.11, prep: 10, fit: { ib: 4, corpfin: 5, consulting: 6, swe: 7 } },
+  aieng:     { label: 'AI engineering (coding)', req: { building: 70, technical: 55, interview: 55 }, gpa: 3.2, funnel: 0.06, prep: 25, fit: { ib: 2, corpfin: 3, consulting: 3, swe: 9 } },
   analytics: { label: 'Business analytics', req: { technical: 40, building: 30, interview: 40 }, gpa: 3.0, funnel: 0.14, prep: 10, fit: { ib: 4, corpfin: 7, consulting: 6, swe: 6 } },
   strategy:  { label: 'Strategy & operations', req: { communication: 45, interview: 45, experience: 30 }, gpa: 3.2, funnel: 0.10, prep: 12, fit: { ib: 5, corpfin: 6, consulting: 9, swe: 3 } },
   product:   { label: 'Product', req: { communication: 45, interview: 50, building: 40, experience: 30 }, gpa: 3.0, funnel: 0.08, prep: 14, fit: { ib: 3, corpfin: 4, consulting: 7, swe: 8 } },
@@ -50,8 +51,11 @@ export const TUNE = {
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
+// Roles that are really coding jobs get their own, much higher bar.
+const CODING = /engineer|developer|development|\bRPA\b|robotic process|software|machine learning|\bML\b|data scien/i;
+const ALL = [...programs, ...scraped.map((j) => (j.family === 'ai' && CODING.test(j.title) ? { ...j, family: 'aieng' } : j))];
 export function allJobs() {
-  return [...programs, ...scraped];
+  return ALL;
 }
 
 // Turn a posting into the opportunity shape model.js scores.

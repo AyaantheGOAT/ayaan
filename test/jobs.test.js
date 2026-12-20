@@ -29,9 +29,10 @@ test('better skills never lower the chance', () => {
   for (const j of allJobs().slice(0, 100)) assert.ok(evaluateJob(strong, j, 'ib').chance >= evaluateJob(s, j, 'ib').chance);
 });
 
-test('prep weeks are found for an AI role and IB is far off', () => {
-  const ai = allJobs().find((j) => j.family === 'ai');
-  assert.equal(weeksToGoodJob(s, ai, 'ib').weeks, 0);
+test('coding-heavy AI roles get the engineering bar, and IB is far off', () => {
+  const eng = allJobs().filter((j) => j.family === 'aieng');
+  assert.ok(eng.length > 10);
+  for (const j of eng.slice(0, 20)) assert.ok(evaluateJob(s, j, 'ib').score < 25);
   const ib = allJobs().find((j) => j.id === 'fp-db-early-2027');
   assert.equal(weeksToGoodJob(s, ib, 'ib', 6, 20).weeks, null);
 });

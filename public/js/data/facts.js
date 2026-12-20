@@ -24,15 +24,15 @@ export const entries = [
     tags: ['ai', 'product', 'analytics', 'strategy', 'client', 'all'],
     lines: [
       { id: 'rue-1', text: 'Built a voice AI mock interviewer at HackRU that asks interview questions out loud, listens to spoken answers and gives feedback', tags: ['ai', 'product', 'all'] },
-      { id: 'rue-2', text: 'Wired speech-to-text, text-to-speech (ElevenLabs) and an LLM (Claude or OpenAI) into a Node/Express web app using AI-assisted development', tags: ['ai', 'analytics', 'product'] },
+      { id: 'rue-2', text: 'Built it with AI tools (Claude Code), combining voice input, a natural-sounding AI voice and an AI interviewer into one working web app', tags: ['ai', 'analytics', 'product'] },
     ],
   },
   {
     id: 'x-ledger', section: 'Projects', org: 'Career Ledger', role: 'Builder', dates: '2026',
     tags: ['ai', 'product', 'analytics', 'strategy', 'corpfin', 'am', 'all'],
     lines: [
-      { id: 'cl-1', text: 'Built a career-planning web app with Claude Code that scores a student profile against recruiting benchmarks and ranks 600+ live internship postings by chance, effort and return', tags: ['ai', 'product', 'analytics', 'strategy', 'all'] },
-      { id: 'cl-2', text: 'Designed the scoring model (skill gaps, GPA screens, cold-apply odds) and an apply pipeline that tailors resumes and tracks application status', tags: ['ai', 'analytics', 'product', 'corpfin'] },
+      { id: 'cl-1', text: 'Designed a personal career-planning app, built with Claude Code, that scores a student profile against recruiting benchmarks and ranks 600+ live internship postings by chance, effort and return', tags: ['ai', 'product', 'analytics', 'strategy', 'all'] },
+      { id: 'cl-2', text: 'Defined the scoring logic (skill gaps, GPA screens, cold-apply odds) and an application tracker that tailors resumes to each role', tags: ['ai', 'analytics', 'product', 'corpfin'] },
     ],
   },
   {
@@ -63,7 +63,7 @@ export const entries = [
 ];
 
 export const skills = [
-  { id: 'sk-ai', text: 'AI-assisted software development (Claude Code), prompt design, LLM APIs', tags: ['all'] },
+  { id: 'sk-ai', text: 'AI tools for research and building (Claude Code, ChatGPT)', tags: ['all'] },
   { id: 'sk-lang', text: 'Languages: conversational Urdu and Hindi', tags: ['all'] },
   { id: 'sk-int', text: 'Interests: hiking, travel, film', tags: ['all'] },
   // unlocked by finishing these plan tasks in the ledger
@@ -73,6 +73,6 @@ export const skills = [
 
 // What he wants employers to know, in his words, for cover letters. Edit in the app.
 export const story = {
-  why: 'Finance student who builds real software with AI. I learn fast by shipping things people use.',
-  edge: 'I can automate the repetitive parts of analyst work with AI tools, which most interns cannot.',
+  why: 'Finance student who uses AI tools to get real work done and learns fast by doing.',
+  edge: 'I use AI tools to research and organize information quickly, and I am comfortable picking up new tools.',
 };
