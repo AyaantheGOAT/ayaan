@@ -9,6 +9,7 @@
 // The conversion (difficulty → skill requirements, effort → hours) is my own mapping,
 // not part of the research. It lives here so it is easy to tune.
 import research from './rutgers-opportunities.js';
+import national from './national-opportunities.js';
 
 const SOCIAL = new Set(['club', 'event', 'program', 'internship', 'early_insight', 'posting']);
 const KIND = { skill_builder: 'skill', early_insight: 'event', program: 'program', internship: 'internship', club: 'club', event: 'event' };
@@ -25,6 +26,7 @@ function fitFor(track, r) {
     case 'ib': return { ib: c(r), corpfin: c(r - 1), consulting: c(r - 3), swe: 1 };
     case 'consulting': return { ib: c(r - 3), corpfin: c(r - 3), consulting: c(r), swe: 2 };
     case 'corporate_finance': return { ib: c(r - 1), corpfin: c(r + 1), consulting: c(r - 3), swe: 1 };
+    case 'ai_tech': return { ib: c(r - 4), corpfin: c(r - 3), consulting: c(r - 3), swe: c(r + 1) };
     case 'finance_general':
     case 'wealth': return { ib: c(r - 1), corpfin: c(r), consulting: c(r - 3), swe: 1 };
     default: return { ib: c(r), corpfin: c(r), consulting: c(r), swe: c(r - 1) };
@@ -39,10 +41,11 @@ function gainsFor(kind, track, effort) {
   if (['ib', 'finance_general', 'corporate_finance', 'wealth'].includes(track)) g.finance = Math.round(k * 0.9);
   if (kind === 'internship' || kind === 'program' || kind === 'club') g.experience = Math.round(k * 1.2);
   if (track === 'comm_skills') { g.communication = 10; g.network = 2; }
+  if (track === 'ai_tech') { g.building = Math.round(k * 0.8); g.experience = Math.round(k); }
   return g;
 }
 
-function fromResearch(o) {
+function fromResearch(o, scope = 'Rutgers') {
   const e = o.estimates || {};
   const kind = KIND[o.kind] || o.kind;
   const D = e.difficulty_now ?? 5;
@@ -57,12 +60,13 @@ function fromResearch(o) {
   if (selective && L) req.interview = Math.round(kind === 'club' ? L * 0.6 : L); // applications with interviews; club ones are lighter
   if (fin && L && kind !== 'skill') req.finance = Math.round(L * 0.8);
   if (fin && selective && D >= 7) req.technical = Math.round(L * 0.6);
+  if (o.track === 'ai_tech' && L) req.building = Math.round(30 + L * 0.6);
   if ((kind === 'program' || kind === 'internship') && L) req.experience = Math.round(L * 0.6);
   if ((kind === 'event' || kind === 'program') && D >= 7) req.network = Math.round(L * 0.5);
   const gpaMin = parseGpa(o.facts?.gpa_min) ?? parseGpa(o.hard_gate);
   const gateText = o.hard_gate || (typeof o.facts?.gpa_min === 'string' && !parseGpa(o.facts.gpa_min) ? o.facts.gpa_min : null);
   return {
-    id: o.id, name: o.name, kind, org: o.org, url: o.url, track: o.track,
+    id: o.id, name: o.name, kind, org: o.org, url: o.url, track: o.track, scope,
     req, gpaMin, hardGate: gateText, hardGpa: /GPA/i.test(o.hard_gate || '') ? gpaMin : null,
     hours: Math.round(E * E * 1.4), weekly: 0,
     value: e.career_return ?? 5, fit: fitFor(o.track, e.career_return ?? 5),
@@ -88,7 +92,7 @@ function fromPosting(p) {
   const track = isIB ? 'ib' : isWM ? 'wealth' : 'finance_general';
   const gpaMin = p.gpa_min ?? null;
   return {
-    id: p.id, name: `${p.company}: ${p.title}`, kind: 'posting', org: p.company, url: p.url, track,
+    id: p.id, name: `${p.company}: ${p.title}`, kind: 'posting', scope: 'Posting', org: p.company, url: p.url, track,
     req: { interview: Math.round(L), communication: Math.round(L * 0.8), finance: Math.round(L * 0.9), experience: Math.round(L * 0.75), technical: Math.round(L * 0.7) },
     gpaMin, hardGpa: gpaMin, hardGate: gpaMin ? `GPA ≥ ${gpaMin}` : null,
     hours: 30, weekly: 0, value: est.return_score ?? 6, fit: fitFor(track, est.return_score ?? 6), stress: 7,
@@ -101,6 +105,7 @@ function fromPosting(p) {
 
 export const researchMeta = research.meta;
 export const opportunities = [
-  ...research.opportunities.map(fromResearch),
+  ...research.opportunities.map((o) => fromResearch(o, 'Rutgers')),
+  ...national.opportunities.filter((o) => !research.opportunities.some((r) => r.id === o.id)).map((o) => fromResearch(o, 'National')),
   ...research.postings.map(fromPosting),
 ];

@@ -1,6 +1,7 @@
 // App state, saved in localStorage. Points only ever go up.
 import { defaultProfile, MOVES, BENCHMARKS } from './data/profile.js';
 import { skillsOf } from './model.js';
+import { startingResume, applyOps, SUGGESTIONS } from './resume.js';
 import { paths } from './data/paths.js';
 import { tasksForResume } from './model.js';
 
@@ -42,6 +43,9 @@ function fresh() {
     daysCleared: [],  // YYYY-MM-DD
     combo: { day: null, n: 0 },
     savedAt: 0,
+    resume: startingResume(),
+    resumeDone: {},    // suggestion id -> date
+    resumeSkipped: {},
   };
 }
 
@@ -122,6 +126,20 @@ export const store = {
   takeEvents() { const e = events; events = []; return e; },
   setRemoteSaver(fn) { remoteSave = fn; },
   replace(next) { state = { ...fresh(), ...next }; try { localStorage.setItem(KEY, JSON.stringify(state)); } catch {} listeners.forEach((fn) => fn(state)); },
+
+  confirmSuggestion(id) {
+    const sug = SUGGESTIONS.find((x) => x.id === id);
+    if (!sug || state.resumeDone[id]) return 0;
+    state.resume = applyOps(state.resume, sug.ops);
+    state.resumeDone[id] = today();
+    let pts = this.award(sug.pts, `Resume: ${sug.title}`);
+    // finishing every suggestion tied to a profile move completes that move
+    if (sug.move && !state.moves[sug.move] && SUGGESTIONS.filter((x) => x.move === sug.move).every((x) => state.resumeDone[x.id])) pts += this.doMove(sug.move);
+    return pts;
+  },
+  skipSuggestion(id) { state.resumeSkipped[id] = today(); save(); },
+  unskipAll() { state.resumeSkipped = {}; save(); },
+  setResume(r) { state.resume = r; save(); },
 
   doMove(id) {
     const m = MOVES.find((x) => x.id === id);

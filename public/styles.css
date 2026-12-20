@@ -328,3 +328,34 @@ details summary { cursor: pointer; color: var(--ink-2); }
 .stamp-ring { width: 170px; height: 170px; margin: 0 auto 14px; border: 6px double var(--red); border-radius: 50%; display: grid; place-items: center; color: var(--red); font-family: var(--display); font-weight: 800; font-size: 22px; padding: 18px; transform: rotate(-12deg); }
 .stamp-ring.slam { animation: slam .45s cubic-bezier(.3,1.6,.5,1) both; }
 .install { margin-right: 4px; }
+
+/* ---------- resume editor ---------- */
+.resume-layout { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 22px; align-items: start; }
+@media (max-width: 960px) { .resume-layout { grid-template-columns: 1fr; } }
+.resume.real { max-width: none; font-family: 'Times New Roman', Times, serif; font-size: 14.5px; line-height: 1.35; padding: 30px 34px; }
+.resume.real .r-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 10px; }
+.resume.real .r-name2 { font-size: 30px; letter-spacing: .5px; }
+.resume.real .r-addr { text-align: right; font-size: 13.5px; }
+.resume.real .r-sub { border-top: 1.5px solid #111; padding-top: 3px; margin-top: 3px; font-size: 13.5px; }
+.resume.real .r-section.u { font-family: inherit; font-size: 14px; font-weight: 700; letter-spacing: 0; border: 0; text-decoration: underline; margin: 16px 0 6px; }
+.resume.real .r-gap { height: 12px; }
+.resume.real .r-item { display: flex; justify-content: space-between; gap: 10px; margin: 0; }
+.resume.real .r-block { margin-bottom: 8px; position: relative; }
+.resume.real .r-bullet::before { content: '•'; }
+.cfield { outline: none; min-width: 2em; display: inline-block; }
+.cfield:empty::before { content: attr(data-ph); color: #b9ab8a; font-style: italic; }
+.cfield:hover, .cfield:focus { background: #fff1c9; }
+.addline { opacity: 0; border: 0; background: none; color: var(--red); font-family: var(--mono); font-size: 11px; cursor: pointer; padding: 0 0 0 14px; transition: opacity .15s; }
+.r-block:hover .addline, .addline:focus { opacity: 1; }
+.resume.flash { animation: flash 1s ease; }
+@keyframes flash { 0% { box-shadow: 0 0 0 0 rgba(217,173,82,.0), 0 10px 30px rgba(0,0,0,.18); } 30% { box-shadow: 0 0 0 8px rgba(217,173,82,.55), 0 10px 30px rgba(0,0,0,.18); } 100% { box-shadow: 0 0 0 0 rgba(217,173,82,0), 0 10px 30px rgba(0,0,0,.18); } }
+.sug-col { display: grid; gap: 10px; position: sticky; top: 12px; }
+.sug { overflow: hidden; }
+.sug h2 { margin: 2px 0 8px; }
+.diffs { display: grid; gap: 4px; max-height: 300px; overflow: auto; }
+.diff { font-family: 'Times New Roman', serif; font-size: 14px; padding: 5px 8px; border-left: 3px solid; }
+.diff.del { border-color: var(--red); background: rgba(155,44,44,.07); text-decoration: line-through; text-decoration-color: var(--red); color: #6b3b3b; }
+.diff.add { border-color: var(--great); background: rgba(63,107,69,.09); color: #22402a; }
+.sug .stamp { top: 40%; right: 20%; font-size: 40px; }
+.sug-next { padding: 10px 14px; font-size: 14.5px; }
+.sug-next.locked { opacity: .75; }

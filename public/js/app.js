@@ -8,6 +8,7 @@ import { opportunities } from './data/opportunities.js';
 import { DIMENSIONS, BENCHMARKS, MOVES } from './data/profile.js';
 import * as M from './model.js';
 import { buildDay, butlerLines, ymd, weekOf } from './briefing.js';
+import { availableSuggestions, lockedSuggestions, preview, toText, toDocHtml } from './resume.js';
 
 const $ = (s, el = document) => el.querySelector(s);
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -243,9 +244,48 @@ function movesCard(limit) {
     ${list.map((m) => `<div class="move"><div><b>${esc(m.title)}</b>
       <div class="mono small muted">${m.weeks ? `~${m.weeks} wk` : 'today'} · ${Object.entries(m.gains).map(([d, g]) => `+${g} ${esc(DIMENSIONS[d]?.label || d)}`).join(', ') || 'rescore'} · +${m.pts} pts</div>
       ${m.why ? `<div class="small muted">${esc(m.why)}</div>` : ''}</div>
-      <button class="btn small" data-action="move" data-id="${m.id}">Done</button></div>`).join('')}
+      ${m.id.startsWith('resume-') ? `<button class="btn small red" data-action="goto" data-tab="resume">Fix it</button>` : `<button class="btn small" data-action="move" data-id="${m.id}">Done</button>`}</div>`).join('')}
     ${limit && left.length > limit ? `<button class="btn small ghost" data-action="goto" data-tab="profile">All ${left.length} moves</button>` : ''}
   </div>`;
+}
+
+function viewResume() {
+  const st = store.get(), r = st.resume;
+  const sugs = availableSuggestions(r, st);
+  const locked = lockedSuggestions(st);
+  const top = sugs[0];
+  const c = r.contact;
+  const field = (k, ph) => `<span class="cfield" contenteditable="true" data-contact="${k}" data-ph="${esc(ph)}">${esc(c[k])}</span>`;
+  const paper = `<div class="resume real" id="real-resume">
+    <div class="r-head"><div class="r-name2">${field('name', 'Your name')}</div><div class="r-addr">${field('line1', 'Street address')}<br>${field('line2', 'City, State ZIP')}</div></div>
+    <div class="r-head r-sub">${field('email', 'email')}<span>${field('phone', 'phone')}</span></div>
+    ${r.sections.map((sec) => `${sec.title ? `<div class="r-section u">${esc(sec.title)}</div>` : '<div class="r-gap"></div>'}
+      ${sec.items.map((it) => `<div class="r-block" data-item="${esc(it.id)}">
+        ${it.org ? `<div class="r-item"><b>${esc(it.org)}</b><b>${esc(it.where)}</b></div><div class="r-item"><i>${esc(it.role)}</i><i>${esc(it.dates)}</i></div>` : ''}
+        ${it.bullets.map((b) => `<div class="r-bullet" data-bid="${esc(b.id)}"><span class="txt" contenteditable="true" data-item="${esc(it.id)}" data-bullet="${esc(b.id)}" data-real="1">${esc(b.text)}</span>
+          <button class="x" data-action="rr-rm" data-item="${esc(it.id)}" data-id="${esc(b.id)}" aria-label="Remove line">×</button></div>`).join('')}
+        <button class="addline" data-action="rr-add" data-item="${esc(it.id)}">+ line</button>
+      </div>`).join('')}`).join('')}
+  </div>`;
+  const diff = top ? preview(r, top).map((d) => `<div class="diff ${d.kind}">${d.kind === 'del' ? '−' : '+'} ${esc(d.text)}</div>`).join('') : '';
+  return `
+    <div class="section-head"><h1>Your resume</h1><span class="mono small muted">${Object.keys(st.resumeDone).length} edits confirmed · ${sugs.length} waiting</span></div>
+    <div class="resume-layout">
+      <div>${paper}
+        <div class="btn-row" style="margin-top:14px"><button class="btn small" data-action="rr-copy">Copy as text</button><button class="btn small ghost" data-action="rr-doc">Download for Word</button>
+          <span class="small muted">Click any line to edit it. Contact details stay in your own saved data.</span></div></div>
+      <div class="sug-col">
+        ${top ? `<div class="card sug" id="sug-card">
+          <div class="kicker">${esc(top.tag)} · do this</div>
+          <h2>${esc(top.title)}</h2>
+          <p class="small">${esc(top.why)}</p>
+          <div class="diffs">${diff}</div>
+          <div class="btn-row" style="margin-top:12px"><button class="btn red big" data-action="sug-ok" data-id="${top.id}">Confirm · +${top.pts}</button><button class="btn ghost small" data-action="sug-skip" data-id="${top.id}">Not now</button></div>
+        </div>` : `<div class="card"><div class="kicker">All caught up</div><h3>No edits waiting</h3><p class="small">New ones unlock as you do things.</p>${Object.keys(st.resumeSkipped).length ? '<button class="btn small ghost" data-action="sug-unskip">Show skipped</button>' : ''}</div>`}
+        ${sugs.slice(1).map((x) => `<div class="card soft sug-next"><span class="chip">${esc(x.tag)}</span> <b>${esc(x.title)}</b> <span class="mono small muted">+${x.pts}</span></div>`).join('')}
+        ${locked.length ? `<div class="kicker" style="margin-top:14px">Unlock by doing</div>${locked.map((x) => `<div class="card soft sug-next locked"><span class="chip">Locked</span> <b>${esc(x.title)}</b><div class="small muted">${esc(x.needs.move ? `Finish: ${MOVES.find((m) => m.id === x.needs.move)?.title.slice(0, 60) || ''}` : `Do: ${oppById(x.needs.opp)?.name || ''}`)}</div></div>`).join('')}` : ''}
+      </div>
+    </div>`;
 }
 
 function viewPaths() {
@@ -370,7 +410,7 @@ function viewOpps() {
     .map((o) => ({ o, e: M.evaluate(s, o, L), w: M.weeksToGood(s, o, L, hrs, 78) }))
     .sort((a, b) => b.e.ratio - a.e.ratio);
   return `
-    <div class="section-head"><h1>Opportunities</h1><span class="mono small muted">${rows.length} items · Rutgers research checked 2026-12-20</span></div>
+    <div class="section-head"><h1>Opportunities</h1><span class="mono small muted">${rows.length} items · Rutgers + national research checked 2026-12-20</span></div>
     <div class="filters">
       <div class="seg">${kinds.map((k) => `<button aria-pressed="${ui.oppKind === k}" data-action="kind" data-k="${k}">${k}</button>`).join('')}</div>
       <label class="mono small">Value for <select id="lens">${paths.map((p) => `<option value="${p.id}" ${p.id === L ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></label>
@@ -382,7 +422,7 @@ function viewOpps() {
       const date = Object.entries(o.dates || {}).map(([k, v]) => `${k.replace(/_/g, ' ')}: ${v}`).join(' · ');
       return `<div class="opp ${ui.openOpp === o.id ? 'open' : ''}" data-action="opp-toggle" data-id="${esc(o.id)}">
         <div><div class="name">${esc(o.name)}</div>
-          <div class="meta"><span class="chip">${esc(o.kind)}</span>${o.hardGate ? `<span class="chip red">${esc(o.hardGate)}</span>` : ''}${o.safe ? '<span class="chip green">low stakes</span>' : ''}${done ? '<span class="chip brass">done</span>' : ''}</div></div>
+          <div class="meta"><span class="chip">${esc(o.kind)}</span>${o.scope === 'National' ? '<span class="chip brass">national</span>' : ''}${o.hardGate ? `<span class="chip red">${esc(o.hardGate)}</span>` : ''}${o.safe ? '<span class="chip green">low stakes</span>' : ''}${done ? '<span class="chip brass">done</span>' : ''}</div></div>
         <div><div class="stat-row" style="grid-template-columns:1fr 34px; margin:0">${meter(e.ratio, 70, e.band.key)}<span class="val band ${e.band.key}">${Math.round(e.ratio)}</span></div>
           <div class="nums">${pct(e.success)} chance · ~${Math.round(e.effort)} h · return ${e.ret}/10</div></div>
         <div>${sparkline(w.curve.slice(0, Math.max(8, (w.weeks ?? 40) + 4)))}<div class="nums">${w.weeks === 0 ? 'Good now' : w.weeks == null ? 'Not good within 78 wks' : `Good in ~${w.weeks} wks`}</div></div>
@@ -458,7 +498,7 @@ function viewProfile() {
 function render() {
   document.querySelectorAll('.tab').forEach((t) => t.setAttribute('aria-selected', String(t.dataset.tab === ui.tab)));
   const v = $('#view');
-  v.innerHTML = ({ today: viewToday, paths: viewPaths, opps: viewOpps, profile: viewProfile }[ui.tab] || viewToday)();
+  v.innerHTML = ({ today: viewToday, resume: viewResume, paths: viewPaths, opps: viewOpps, profile: viewProfile }[ui.tab] || viewToday)();
   v.style.animation = 'none'; void v.offsetWidth; v.style.animation = '';
   $('#mute').innerHTML = sound.isMuted() ? speakerOff : speakerOn;
   $('#dateline').textContent = new Date().toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
@@ -507,6 +547,32 @@ document.addEventListener('click', (e) => {
       }
       render(); break;
     }
+    case 'sug-ok': {
+      const card = $('#sug-card');
+      const r0 = e.target.getBoundingClientRect();
+      const pts = store.confirmSuggestion(a.dataset.id);
+      if (card) { const st2 = document.createElement('div'); st2.className = 'stamp slam'; st2.textContent = 'Done'; card.appendChild(st2); }
+      sound.play('stamp');
+      setTimeout(() => { award(pts, { target: { getBoundingClientRect: () => r0 } }); render(); $('#real-resume')?.classList.add('flash'); }, 420);
+      break;
+    }
+    case 'sug-skip': store.skipSuggestion(a.dataset.id); sound.play('page'); render(); break;
+    case 'sug-unskip': store.unskipAll(); sound.play('tap'); render(); break;
+    case 'rr-rm': {
+      const r = structuredClone(st.resume);
+      for (const sec of r.sections) for (const it of sec.items) if (it.id === a.dataset.item) it.bullets = it.bullets.filter((b) => b.id !== a.dataset.id);
+      store.setResume(r); sound.play('tap'); render(); break;
+    }
+    case 'rr-add': {
+      const r = structuredClone(st.resume);
+      const nid = 'n' + Date.now().toString(36);
+      for (const sec of r.sections) for (const it of sec.items) if (it.id === a.dataset.item) it.bullets.push({ id: nid, text: 'New line: say what you did and the result' });
+      store.setResume(r); sound.play('tap'); render();
+      setTimeout(() => { const el = document.querySelector(`[data-bullet="${nid}"]`); el?.focus(); document.getSelection()?.selectAllChildren(el); }, 30);
+      break;
+    }
+    case 'rr-copy': navigator.clipboard?.writeText(toText(st.resume)).then(() => toast('Resume copied as text.'), () => toast('Copy was blocked. Select the resume and copy it.')); sound.play('tap'); break;
+    case 'rr-doc': saveDoc(); break;
     case 'move': {
       sound.play('check'); setTimeout(() => sound.play('unlock'), 200);
       award(store.doMove(a.dataset.id), e); render(); break;
@@ -564,6 +630,16 @@ document.addEventListener('click', (e) => {
   }
 });
 
+async function saveDoc() {
+  const html = toDocHtml(store.get().resume);
+  try {
+    const d = await window.claude?.use?.('downloads');
+    if (!d) throw new Error('none');
+    await d.save({ filename: 'Ayaan Shah - Resume.doc', data: new Blob([html], { type: 'application/msword' }) });
+    sound.play('stamp'); toast('Saved. It opens in Word or Pages.');
+  } catch { sound.play('error'); toast('Download is not available here. Use Copy as text.'); }
+}
+
 // in-page confirm instead of a blocking dialog
 let resetArmed = 0;
 function confirmReset() {
@@ -573,11 +649,19 @@ function confirmReset() {
 }
 
 document.addEventListener('focusout', (e) => {
+  const c = e.target.closest?.('[data-contact]');
+  if (c) { const r = structuredClone(store.get().resume); r.contact[c.dataset.contact] = c.textContent.trim(); store.setResume(r); return; }
   const t = e.target.closest?.('.txt[contenteditable="true"]');
+  if (t && t.dataset.real) {
+    const r = structuredClone(store.get().resume);
+    for (const sec of r.sections) for (const it of sec.items) if (it.id === t.dataset.item) { const b = it.bullets.find((x) => x.id === t.dataset.bullet); if (b && b.text !== t.textContent.trim()) b.text = t.textContent.trim(); }
+    store.setResume(r); return;
+  }
   if (t) { store.editBullet(t.dataset.bullet, t.textContent.trim()); }
 });
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') closeModal();
+  if (e.key === 'Enter' && e.target.matches?.('[data-contact]')) { e.preventDefault(); e.target.blur(); }
   if (e.key === 'Enter' && e.target.matches?.('.txt[contenteditable="true"]')) { e.preventDefault(); e.target.blur(); sound.play('tap'); }
   if (e.key === 'Enter' && e.target.id === 'new-bullet') $('[data-action="add-bullet"]')?.click();
 });
