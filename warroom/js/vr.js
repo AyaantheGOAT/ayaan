@@ -214,7 +214,12 @@ export class VRMode {
       let primary = null;
       for (const h of live) {
         const tip = h.joints[8].getWorldPosition(new THREE.Vector3());
-        const dir = tip.clone().sub(eye).normalize();
+        // aim freezes while your fingers close, so pinching doesn't knock the laser off the button
+        const raw = tip.clone().sub(eye).normalize();
+        if (!h.aim) h.aim = raw.clone();
+        else if (h.pinchAmount > 0.6 && !h.pinching) h.aim.lerp(raw, 0.5).normalize();
+        else if (h.grab) h.aim.copy(raw);
+        const dir = h.aim;
         this.ray.set(eye, dir);
         const hh = this.pickChair(this.ray) ?? this.pick(this.ray);
         h.hit = hh;
@@ -225,11 +230,16 @@ export class VRMode {
           if (hh.face) h.cursor.lookAt(hh.point.clone().add(hh.face.normal.clone().transformDirection(hh.object.matrixWorld)));
         }
         // pinch with hysteresis; each hand can hold its own control
-        if (!h.pinching && h.pinchAmount < 0.33) {
+        // or just hold the laser on a panel button for a moment
+        const btnKey = hh?.type === 'holo' && hh.button ? hh.button : hh?.chair === 'map' || hh?.chair === 'exitmap' ? hh.chair : null;
+        h.dwell = btnKey && btnKey === h.dwellKey ? h.dwell + dt : 0; h.dwellKey = btnKey;
+        h.cursor.scale.setScalar(1 + Math.min(1, h.dwell / 1.2) * 1.5);
+        if (h.dwell >= 1.2 && !h.pinching) { h.dwell = -1; this.select(hh); }
+        if (!h.pinching && h.pinchAmount < 0.4) {
           h.pinching = true;
           if (hh?.chair && hh.chair !== 'map' && hh.chair !== 'exitmap') { h.grab = hh.chair; h.grab0 = h.pinchPt.clone(); navigator.vibrate?.(12); }
           else this.select(hh);
-        } else if (h.pinching && h.pinchAmount > 0.5) { h.pinching = false; h.grab = null; }
+        } else if (h.pinching && h.pinchAmount > 0.55) { h.pinching = false; h.grab = null; }
         h.joints[8].material.color.setHex(h.pinching ? 0xffffff : 0xffc247);
         if (!primary || h.pinching || (!primary.hit && hh)) primary = h;
       }
