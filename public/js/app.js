@@ -9,6 +9,7 @@ import { DIMENSIONS, BENCHMARKS, MOVES } from './data/profile.js';
 import * as M from './model.js';
 import { buildDay, butlerLines, ymd, weekOf } from './briefing.js';
 import { availableSuggestions, lockedSuggestions, preview, toText, toDocHtml } from './resume.js';
+import { init as initJobs, viewJobs, onAction as jobAction, onChange as jobChange } from './applier-ui.js';
 
 const $ = (s, el = document) => el.querySelector(s);
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -498,7 +499,7 @@ function viewProfile() {
 function render() {
   document.querySelectorAll('.tab').forEach((t) => t.setAttribute('aria-selected', String(t.dataset.tab === ui.tab)));
   const v = $('#view');
-  v.innerHTML = ({ today: viewToday, resume: viewResume, paths: viewPaths, opps: viewOpps, profile: viewProfile }[ui.tab] || viewToday)();
+  v.innerHTML = ({ today: viewToday, resume: viewResume, paths: viewPaths, opps: viewOpps, jobs: viewJobs, profile: viewProfile }[ui.tab] || viewToday)();
   v.style.animation = 'none'; void v.offsetWidth; v.style.animation = '';
   $('#mute').innerHTML = sound.isMuted() ? speakerOff : speakerOn;
   $('#dateline').textContent = new Date().toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
@@ -533,6 +534,7 @@ document.addEventListener('click', (e) => {
   const act = a.dataset.action;
   const st = store.get();
   if (act === 'close-modal' && e.target !== a && a.classList.contains('modal-back')) return; // clicks inside modal
+  if (act.startsWith('job-')) { jobAction(act, a, e); return; }
   switch (act) {
     case 'goto': go(a.dataset.tab); break;
     case 'session': {
@@ -667,6 +669,7 @@ document.addEventListener('keydown', (e) => {
 });
 document.addEventListener('change', (e) => {
   const t = e.target;
+  if (jobChange(t)) return;
   if (t.dataset.skill) { store.updateProfile({ skills: { [t.dataset.skill]: Number(t.value) }, sources: { ...store.get().profile.sources, [t.dataset.skill]: 'edited by you' } }); sound.play('tap'); render(); }
   if (t.id === 'gpa') { const g = Number(t.value); if (g >= 0 && g <= 4) { store.updateProfile({ gpa: g, sources: { ...store.get().profile.sources, gpa: 'entered by you' } }); sound.play('tap'); render(); } }
   if (t.id === 'prep') { store.updateProfile({ weeklyPrepHours: Math.max(1, Number(t.value) || 8) }); render(); }
@@ -689,6 +692,8 @@ desktopInstall().then((inst) => {
   b.addEventListener('click', () => { sound.play('tap'); inst.go(); });
   $('.tally').prepend(b);
 });
+
+initJobs({ award, toast, render, skills, lens });
 
 // first visit of the day: small reward for reading the briefing
 const briefPts = store.markBriefingSeen(ymd(new Date()));
