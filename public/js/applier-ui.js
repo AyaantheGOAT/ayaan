@@ -15,6 +15,7 @@ let ctx = null; // { award, toast, render, skills, lens, stamp }
 const ui = { pane: 'board', family: 'all', easy: false, q: '', packet: null, busy: false, syncing: false, limit: 40 };
 
 export function init(c) { ctx = c; }
+const queue = () => Object.values(A.apps()).filter((a) => a.stage === 'confirmed' && a.route === 'claude');
 const jobById = (id) => allJobs().find((j) => j.id === id) || A.apps()[id]?.job;
 
 function meter(v, max, cls) { const w = Math.max(0, Math.min(1, v / max)); return `<div class="meter"><span class="${cls}" style="width:${(w * 100).toFixed(1)}%"></span></div>`; }
@@ -95,7 +96,9 @@ function inboxPane() {
         <p class="mono small muted">${ib.checkedAt ? `Last checked ${new Date(ib.checkedAt).toLocaleString()} · ${ib.scanned ?? 0} emails read` : 'Not checked yet. Needs the Gmail connector on your Claude account.'}</p>
         <ul class="agenda">${(ib.items || []).slice(0, 12).map((x) => `<li><span class="time">${esc(x.stage)}</span><span class="what">${esc(x.company)} <small>${esc(x.summary || '')}</small></span></li>`).join('')}</ul>
         <div class="kicker" style="margin-top:16px">Auto-submit</div>
-        <p class="small">${m.autoSubmit ? 'On for sites that need no account.' : 'Off. Right now you press the final submit on every site. Claude can submit no-account sites (Greenhouse, Lever, Ashby) for you after each Confirm, once you tell Claude in the project that you want it on.'}</p>
+        <p class="small">${m.autoSubmit ? 'On. Confirmed applications on no-account sites (Greenhouse, Lever, Ashby) go to Claude\'s send queue. Claude fills them in your Chrome, checks with you in the project, presses submit and marks them Submitted here.' : 'Off. You press the final submit on every site.'}</p>
+        <div class="btn-row"><button class="btn small ${m.autoSubmit ? 'ghost' : 'red'}" data-action="job-auto">${m.autoSubmit ? 'Turn auto-submit off' : 'Turn auto-submit on'}</button></div>
+        ${queue().length ? `<p class="mono small">In Claude's send queue: ${queue().map((a) => esc(a.job.company)).join(', ')}</p>` : ''}
       </div>
     </div>`;
 }
@@ -161,6 +164,7 @@ function withDrops(r, dropped) {
 function sentBlock(job, saved, m, r) {
   const fields = [['First name', m.first], ['Last name', m.last], ['Email', m.email], ['Phone', m.phone], ['LinkedIn', m.linkedin], ['City', m.city], ['School', 'Rutgers University–New Brunswick (Rutgers Business School)'], ['Degree', 'BS, Finance'], ['Graduation', m.gradDate], ['GPA', m.gpa], ['Work authorization', m.workAuth], ['Sponsorship', m.sponsor], ['Demographics', m.eeo]];
   const submitted = ['submitted', 'heard', 'interview', 'final', 'offer', 'closed'].includes(saved.stage);
+  if (!submitted && saved.route === 'claude') return `<div class="stamp-inline">Confirmed</div><p class="small note-green">In Claude's send queue. Claude fills it in your Chrome, checks with you in the project, submits, and this moves to Submitted.</p>`;
   return `<div class="stamp-inline">Confirmed</div>
     ${submitted ? `<p class="small note-green">Submitted. It is on the tracker and inbox sync will move it when they write back.</p>` : `
     <div class="btn-row">${safeUrl(job.url) ? `<a class="btn red" href="${esc(job.url)}" target="_blank" rel="noopener" data-action="job-opened">Open the application ↗</a>` : ''}
@@ -215,6 +219,7 @@ export async function onAction(act, el, ev) {
       break;
     }
     case 'job-opened': sound.play('page'); break;
+    case 'job-auto': A.saveMe({ autoSubmit: !A.me().autoSubmit }); sound.play('check'); ctx.render(); break;
     case 'job-sync': {
       ui.syncing = true; ctx.render();
       let r;
