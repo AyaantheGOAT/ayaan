@@ -14,7 +14,7 @@ export const DIMENSIONS = {
   interview:     { label: 'Interview', hint: 'Behavioral story, technicals, poise under pushback. 25 untrained student · 50 passes about half of HireVues · 72 offer holder' },
   finance:       { label: 'Finance technicals', hint: 'Accounting, valuation, EV vs equity value, DCF in words' },
   technical:     { label: 'Excel & modeling', hint: '15 typical student · 30 lookups + pivots + shortcuts · 45 simple 3-statement model · 68 offer holder' },
-  building:      { label: 'AI building', hint: 'Shipping real software with AI tools (Claude Code). Your edge.' },
+  building:      { label: 'Using AI', hint: 'Getting real finance work done with Claude and Claude Code. Most students have the tools; few use them for real output.' },
   experience:    { label: 'Experience', hint: 'Internships, jobs, club roles, real shipped projects. 25 typical Rutgers student · 45 recruiter · 70 offer holder' },
   network:       { label: 'Network', hint: 'People who would vouch for you. 15 typical student · 40 recruiter · 65 offer holder' },
   academics:     { label: 'Academics', hint: 'From GPA: 3.0 → 32 · 3.3 → 48 · 3.5 → 63 · 3.7 → 75, plus progress from GPA repair' },
@@ -43,7 +43,7 @@ export const defaultProfile = () => ({
     interview: 20,     // far below average (own estimate)
     finance: 15,
     technical: 10,     // no Excel yet
-    building: 70,      // very strong with Claude Code
+    building: 25,      // uses Claude Code like most students; a bit above the typical candidate
     experience: 15,
     network: 25,
   },
@@ -81,11 +81,11 @@ export function academicsFromGpa(gpa) {
 
 // Moves that improve the profile most (from the assessment). Doing one pays points and raises scores.
 export const MOVES = [
-  { id: 'resume-truth', title: 'Pull the made-up projects and the Excel / Capital IQ / Bloomberg / DCF lines off your resume', why: 'Any interviewer asks you to walk through your model. A fake line ends the interview.', weeks: 0, gains: { experience: 2 }, pts: 50 },
+  { id: 'resume-truth', title: 'Back every line on your resume: do the Costco, Celsius and certification sprints in the Resume tab', why: 'Any interviewer asks you to walk through your model. Once you have actually built it, that question is your best moment.', weeks: 0, gains: { experience: 2 }, pts: 50 },
   { id: 'resume-real', title: 'Add what is real: RU Employed (HackRU), your other hackathons, the personal finance tutor role, DoorDash', weeks: 0, gains: { experience: 4 }, pts: 40 },
   { id: 'story-bank', title: 'Write and say out loud 6 stories: about you, why finance, a failure (Spring 2026), teamwork, leadership, a project', weeks: 2, gains: { interview: 12, communication: 4 }, pts: 80 },
   { id: 'excel-basics', title: 'Learn Excel for finance: formulas, lookups, pivot tables, shortcuts', weeks: 3, gains: { technical: 20 }, pts: 80 },
-  { id: 'ai-finance-project', title: 'Ship one AI tool for finance work (filings summarizer, comps puller) with real users', why: 'Your real edge. Turns "good with Claude Code" into a story interviewers remember.', weeks: 3, gains: { building: 6, experience: 10, interview: 4 }, pts: 120 },
+  { id: 'ai-finance-project', title: 'Use Claude to produce one real piece of finance work people use (the EDGAR model builder in the Resume tab)', why: 'Turns "I use AI" into a finished thing interviewers can see.', weeks: 3, gains: { building: 6, experience: 10, interview: 4 }, pts: 120 },
   { id: 'real-model', title: 'Build one 3-statement model with a short write-up you can defend line by line', weeks: 4, gains: { finance: 12, technical: 10, experience: 4 }, pts: 120 },
   { id: 'low-stakes-reps', title: 'Two low-stakes social reps a week for 6 weeks: club meetings, one question per speaker event', weeks: 6, gains: { communication: 10, network: 6 }, pts: 120 },
   { id: 'mock-interview', title: 'Do the real mock interview and re-score', weeks: 0, gains: {}, pts: 60 },

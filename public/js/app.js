@@ -10,7 +10,8 @@ import * as M from './model.js';
 import { buildDay, butlerLines, ymd, weekOf } from './briefing.js';
 import school from './data/school-data.js';
 import { VERDICTS } from './school.js';
-import { availableSuggestions, lockedSuggestions, preview, toText, toDocHtml } from './resume.js';
+import { availableSuggestions, lockedSuggestions, preview, toText, toDocHtml, unbacked } from './resume.js';
+import { SPRINTS, sprintById, heatOf, heatColor, heatLabel, sprintPoints, stepPoints } from './data/sprints.js';
 import { init as initJobs, viewJobs, onAction as jobAction, onChange as jobChange } from './applier-ui.js';
 
 const $ = (s, el = document) => el.querySelector(s);
@@ -19,7 +20,7 @@ const pct = (x) => `${Math.round(x * 100)}%`;
 const safeUrl = (u) => (/^https:\/\//.test(u || '') ? u : null);
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
-const ui = { tab: location.hash.slice(1) || 'today', oppKind: 'all', oppLens: null, openOpp: null, typed: false, saveMode: 'local' };
+const ui = { openSprint: null, exportArmed: 0, tab: location.hash.slice(1) || 'today', oppKind: 'all', oppLens: null, openOpp: null, typed: false, saveMode: 'local' };
 const DISTRICTS = ['Empty lot', 'Corner shop', 'Main Street', 'Old Town', 'Midtown', 'Financial District', 'Skyline', 'Metropolis'];
 const district = (n) => DISTRICTS[Math.min(DISTRICTS.length - 1, Math.floor(Math.sqrt(n) * 1.3))];
 
@@ -255,38 +256,101 @@ function movesCard(limit) {
 }
 
 function viewResume() {
-  const st = store.get(), r = st.resume;
+  const st = store.get(), r = st.resume, steps = st.sprintSteps || {}, made = st.materialized || {};
   const sugs = availableSuggestions(r, st);
   const locked = lockedSuggestions(st);
   const top = sugs[0];
   const c = r.contact;
+  const weak = Object.fromEntries(unbacked(r, st.verified || {}).map((u) => [u.id, u]));
+  const badge = (u) => { const sp = sprintById(u.sprint), p = heatOf(sp, steps);
+    return `<button class="backit" style="--heat:${heatColor(p)}" data-action="sp-open" data-id="${sp.id}" title="Do the sprint so you can defend this line">Back it up · ${Math.round(p * 100)}%</button>`; };
   const field = (k, ph) => `<span class="cfield" contenteditable="true" data-contact="${k}" data-ph="${esc(ph)}">${esc(c[k])}</span>`;
   const paper = `<div class="resume real" id="real-resume">
     <div class="r-head"><div class="r-name2">${field('name', 'Your name')}</div><div class="r-addr">${field('line1', 'Street address')}<br>${field('line2', 'City, State ZIP')}</div></div>
     <div class="r-head r-sub">${field('email', 'email')}<span>${field('phone', 'phone')}</span></div>
-    ${r.sections.map((sec) => `${sec.title ? `<div class="r-section u">${esc(sec.title)}</div>` : '<div class="r-gap"></div>'}
-      ${sec.items.map((it) => `<div class="r-block" data-item="${esc(it.id)}">
-        ${it.org ? `<div class="r-item"><b>${esc(it.org)}</b><b>${esc(it.where)}</b></div><div class="r-item"><i>${esc(it.role)}</i><i>${esc(it.dates)}</i></div>` : ''}
-        ${it.bullets.map((b) => `<div class="r-bullet" data-bid="${esc(b.id)}"><span class="txt" contenteditable="true" data-item="${esc(it.id)}" data-bullet="${esc(b.id)}" data-real="1">${esc(b.text)}</span>
+    ${r.sections.filter((sec) => sec.items.length).map((sec) => `${sec.title ? `<div class="r-section u">${esc(sec.title)}</div>` : '<div class="r-gap"></div>'}
+      ${sec.items.map((it) => `<div class="r-block${weak[it.id] ? ' unbacked' : ''}${Object.values(made).length && SPRINTS.some((x) => made[x.id] && x.item?.id === it.id) ? ' madereal' : ''}" data-item="${esc(it.id)}">
+        ${it.org ? `<div class="r-item"><b>${esc(it.org)}${weak[it.id] ? ' ' + badge(weak[it.id]) : ''}</b><b>${esc(it.where)}</b></div><div class="r-item"><i>${esc(it.role)}</i><i>${esc(it.dates)}</i></div>` : ''}
+        ${it.bullets.map((b) => `<div class="r-bullet${weak[b.id] ? ' unbacked' : ''}" data-bid="${esc(b.id)}"><span class="txt" contenteditable="true" data-item="${esc(it.id)}" data-bullet="${esc(b.id)}" data-real="1">${esc(b.text)}</span>${weak[b.id] ? badge(weak[b.id]) : ''}
           <button class="x" data-action="rr-rm" data-item="${esc(it.id)}" data-id="${esc(b.id)}" aria-label="Remove line">×</button></div>`).join('')}
         <button class="addline" data-action="rr-add" data-item="${esc(it.id)}">+ line</button>
       </div>`).join('')}`).join('')}
   </div>`;
+
+  // possible lines: translucent, heat colored, click to open
+  const open = ui.openSprint;
+  const live = SPRINTS.filter((sp) => !made[sp.id]);
+  const ghost = (sp) => {
+    const p = heatOf(sp, steps), col = heatColor(p), isOpen = open === sp.id;
+    const cl = sp.steps.filter((x) => x.who === 'claude'), you = sp.steps.filter((x) => x.who === 'you');
+    const pct = Math.round(p * 100);
+    const preview = sp.item ? `<div class="g-org">${esc(sp.item.org)}</div><div class="g-role">${esc(sp.item.role)}</div>${sp.item.bullets.map((b) => `<div class="g-b">• ${esc(b.text)}</div>`).join('')}`
+      : `<div class="g-b">• ${esc(sp.bulletAdd.bullet.text)}</div>`;
+    const stepRow = (x) => {
+      const done = !!steps[x.id], blocked = x.needs && !made[x.needs] && !sprintById(x.needs).steps.filter((y) => y.who === 'claude').every((y) => steps[y.id]);
+      return `<div class="sp-step ${x.who}${done ? ' done' : ''}">
+        <button class="sp-check" data-action="sp-step" data-id="${x.id}" aria-label="Mark done">${done ? '✓' : ''}</button>
+        <div class="sp-body"><div><span class="who ${x.who}">${x.who === 'claude' ? 'Claude Code' : 'You'}</span> ${esc(x.t)} <span class="mono small muted">${x.h}h · +${stepPoints(x)}</span></div>
+          ${x.why ? `<div class="small muted">${esc(x.why)}</div>` : ''}
+          ${blocked ? `<div class="small muted">Easier after the ${esc(sprintById(x.needs).title)} build.</div>` : ''}
+          <div class="btn-row tight">${x.prompt ? `<button class="btn small" data-action="sp-prompt" data-id="${x.id}">Copy prompt for Claude Code</button>` : ''}${x.link ? `<a class="btn small ghost" href="${esc(x.link)}" target="_blank" rel="noopener">Open site</a>` : ''}</div>
+        </div></div>`;
+    };
+    return `<div class="ghost-line${isOpen ? ' open' : ''}" style="--heat:${col};--p:${p.toFixed(2)}" data-action="sp-open" data-id="${sp.id}">
+      <div class="g-top"><span class="chip">${esc(sp.kind)}</span><b>${esc(sp.title)}</b><span class="heat-tag">${heatLabel(p)} · ${pct}%</span></div>
+      <div class="heatbar"><i style="width:${pct}%"></i></div>
+      <div class="g-preview">${preview}</div>
+      ${isOpen ? `<div class="sp-detail" data-stop="1">
+        <p class="small">${esc(sp.hook)}</p>
+        <div class="attrs">
+          <div><span class="kicker">Helps for</span>${sp.attrs.hits.map((h) => `<span class="chip">${esc(h)}</span>`).join(' ')}</div>
+          <div><span class="kicker">Odds</span>${esc(sp.attrs.odds)}</div>
+          <div><span class="kicker">Pay</span>${esc(sp.attrs.pay)}</div>
+          <div><span class="kicker">In interviews</span>${esc(sp.attrs.interview)}</div>
+          <div><span class="kicker">Your time</span>${you.reduce((a, x) => a + x.h, 0)}h you · ${cl.reduce((a, x) => a + x.h, 0)}h Claude Code</div>
+          <div><span class="kicker">Pays</span>+${sprintPoints(sp)} when it goes on</div>
+        </div>
+        ${sp.steps.map(stepRow).join('')}
+        ${p >= 1 ? `<button class="btn red big makereal" data-action="sp-real" data-id="${sp.id}">Make it real · +${sprintPoints(sp)}</button>` : `<div class="small muted">Finish every step and this line slides onto your resume${sp.verifies ? ' and the "Back it up" tag comes off' : ''}.</div>`}
+      </div>` : ''}
+    </div>`;
+  };
+
+  // queues: next human step and next Claude Code step for each sprint
+  const nextOf = (sp, who) => sp.steps.find((x) => x.who === who && !steps[x.id]);
+  const order = [...live].sort((a, b) => heatOf(b, steps) - heatOf(a, steps));
+  const yourQ = order.map((sp) => ({ sp, x: nextOf(sp, 'you') })).filter((q) => q.x).slice(0, 5);
+  const botQ = order.map((sp) => ({ sp, x: nextOf(sp, 'claude') })).filter((q) => q.x).slice(0, 4);
+  const qRow = ({ sp, x }) => `<div class="q-row ${x.who}" style="--heat:${heatColor(heatOf(sp, steps))}">
+    <button class="sp-check" data-action="sp-step" data-id="${x.id}" aria-label="Mark done"></button>
+    <div class="sp-body"><div>${esc(x.t)} <span class="mono small muted">${x.h}h · +${stepPoints(x)}</span></div><div class="small muted"><a href="#" data-action="sp-open" data-id="${sp.id}">${esc(sp.title)}</a></div></div>
+    ${x.prompt ? `<button class="btn small" data-action="sp-prompt" data-id="${x.id}">Copy prompt</button>` : x.link ? `<a class="btn small ghost" href="${esc(x.link)}" target="_blank" rel="noopener">Open</a>` : ''}
+  </div>`;
+  const queues = `<div class="queues">
+    <div class="card q-card"><div class="kicker">Your moves · only a human can do these</div>${yourQ.map(qRow).join('') || '<p class="small">Nothing waiting on you.</p>'}</div>
+    <div class="card q-card bot"><div class="kicker">Hand to Claude Code · copy, paste, let it run</div>${botQ.map(qRow).join('') || '<p class="small">Claude Code queue is empty.</p>'}</div>
+  </div>`;
+
   const diff = top ? preview(r, top).map((d) => `<div class="diff ${d.kind}">${d.kind === 'del' ? '−' : '+'} ${esc(d.text)}</div>`).join('') : '';
+  const madeN = Object.keys(made).length;
   return `
-    <div class="section-head"><h1>Your resume</h1><span class="mono small muted">${Object.keys(st.resumeDone).length} edits confirmed · ${sugs.length} waiting</span></div>
+    <div class="section-head"><h1>Resume</h1><span class="mono small muted">${madeN} lines made real · ${live.length} possible · ${Object.keys(weak).length} to back up</span></div>
+    ${queues}
     <div class="resume-layout">
       <div>${paper}
         <div class="btn-row" style="margin-top:14px"><button class="btn small" data-action="rr-copy">Copy as text</button><button class="btn small ghost" data-action="rr-doc">Download for Word</button>
-          <span class="small muted">Click any line to edit it. Contact details stay in your own saved data.</span></div></div>
+          <span class="small muted">Click any line to edit it. Contact details stay in your own saved data.</span></div>
+        <div class="kicker" style="margin-top:22px">Possible lines · cold is far, red is close, purple is nearly yours</div>
+        <div class="ghosts">${live.map(ghost).join('')}</div>
+      </div>
       <div class="sug-col">
         ${top ? `<div class="card sug" id="sug-card">
-          <div class="kicker">${esc(top.tag)} · do this</div>
+          <div class="kicker">Quick hit · ${esc(top.tag)}</div>
           <h2>${esc(top.title)}</h2>
           <p class="small">${esc(top.why)}</p>
           <div class="diffs">${diff}</div>
-          <div class="btn-row" style="margin-top:12px"><button class="btn red big" data-action="sug-ok" data-id="${top.id}">Confirm · +${top.pts}</button><button class="btn ghost small" data-action="sug-skip" data-id="${top.id}">Not now</button></div>
-        </div>` : `<div class="card"><div class="kicker">All caught up</div><h3>No edits waiting</h3><p class="small">New ones unlock as you do things.</p>${Object.keys(st.resumeSkipped).length ? '<button class="btn small ghost" data-action="sug-unskip">Show skipped</button>' : ''}</div>`}
+          <div class="btn-row" style="margin-top:12px"><button class="btn red big" data-action="sug-ok" data-id="${top.id}">Do it · +${top.pts}</button><button class="btn ghost small" data-action="sug-skip" data-id="${top.id}">Not now</button></div>
+        </div>` : `<div class="card"><div class="kicker">Quick hits done</div><h3>Nothing quick left</h3><p class="small">The big gains are in the possible lines.</p>${Object.keys(st.resumeSkipped).length ? '<button class="btn small ghost" data-action="sug-unskip">Show skipped</button>' : ''}</div>`}
         ${sugs.slice(1).map((x) => `<div class="card soft sug-next"><span class="chip">${esc(x.tag)}</span> <b>${esc(x.title)}</b> <span class="mono small muted">+${x.pts}</span></div>`).join('')}
         ${locked.length ? `<div class="kicker" style="margin-top:14px">Unlock by doing</div>${locked.map((x) => `<div class="card soft sug-next locked"><span class="chip">Locked</span> <b>${esc(x.title)}</b><div class="small muted">${esc(x.needs.move ? `Finish: ${MOVES.find((m) => m.id === x.needs.move)?.title.slice(0, 60) || ''}` : `Do: ${oppById(x.needs.opp)?.name || ''}`)}</div></div>`).join('')}` : ''}
       </div>
@@ -639,8 +703,40 @@ document.addEventListener('click', (e) => {
       setTimeout(() => { const el = document.querySelector(`[data-bullet="${nid}"]`); el?.focus(); document.getSelection()?.selectAllChildren(el); }, 30);
       break;
     }
-    case 'rr-copy': navigator.clipboard?.writeText(toText(st.resume)).then(() => toast('Resume copied as text.'), () => toast('Copy was blocked. Select the resume and copy it.')); sound.play('tap'); break;
-    case 'rr-doc': saveDoc(); break;
+    case 'rr-copy': if (!exportOk()) break; navigator.clipboard?.writeText(toText(st.resume)).then(() => toast('Resume copied as text.'), () => toast('Copy was blocked. Select the resume and copy it.')); sound.play('tap'); break;
+    case 'rr-doc': if (!exportOk()) break; saveDoc(); break;
+    case 'sp-open': {
+      if (e.target.closest('[data-stop]') && !e.target.closest('.g-top')) break;
+      e.preventDefault();
+      const id = a.dataset.id; const wasTab = ui.tab;
+      ui.openSprint = ui.openSprint === id && wasTab === 'resume' && a.classList.contains('ghost-line') ? null : id;
+      sound.play(ui.openSprint ? 'open' : 'close');
+      if (wasTab !== 'resume') go('resume'); else render();
+      setTimeout(() => document.querySelector('.ghost-line.open')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 40);
+      break;
+    }
+    case 'sp-step': {
+      e.stopPropagation();
+      const pts = store.toggleSprintStep(a.dataset.id);
+      if (pts) { sound.play('check'); award(pts, e); } else sound.play('tap');
+      render(); break;
+    }
+    case 'sp-prompt': {
+      e.stopPropagation();
+      const x = SPRINTS.flatMap((y) => y.steps).find((y) => y.id === a.dataset.id);
+      navigator.clipboard?.writeText(x.prompt).then(() => toast('Prompt copied. Paste it into Claude Code, let it run, then check the step off.'), () => toast('Copy was blocked.'));
+      sound.play('tap'); break;
+    }
+    case 'sp-real': {
+      e.stopPropagation();
+      const r0 = e.target.getBoundingClientRect();
+      const pts = store.makeReal(a.dataset.id);
+      if (!pts) break;
+      sound.play('stamp'); setTimeout(() => sound.play('levelup'), 300);
+      ui.openSprint = null;
+      setTimeout(() => { award(pts, { target: { getBoundingClientRect: () => r0 } }); fireworks(); render(); $('#real-resume')?.classList.add('flash'); toast('It is real. The line is on your resume.'); }, 380);
+      break;
+    }
     case 'move': {
       sound.play('check'); setTimeout(() => sound.play('unlock'), 200);
       award(store.doMove(a.dataset.id), e); render(); break;
@@ -697,6 +793,15 @@ document.addEventListener('click', (e) => {
     case 'reset': if (confirmReset()) { store.reset(); shownPoints = 0; skyline.set(0, { animate: false }); updateCaption(); countUp(); render(); } break;
   }
 });
+
+// Lines he can't back up yet: warn once, second click goes through.
+function exportOk() {
+  const st = store.get(), weak = unbacked(st.resume, st.verified || {});
+  if (!weak.length || Date.now() - ui.exportArmed < 8000) return true;
+  ui.exportArmed = Date.now(); sound.play('error');
+  toast(`${weak.length} lines are tagged "Back it up" (${[...new Set(weak.map((w) => sprintById(w.sprint).title.split(',')[0]))].join('; ')}). Click again to export anyway.`);
+  return false;
+}
 
 async function saveDoc() {
   const html = toDocHtml(store.get().resume);

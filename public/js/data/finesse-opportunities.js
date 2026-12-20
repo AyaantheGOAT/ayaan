@@ -441,7 +441,7 @@ export default {
    ],
    "source_checked": "2026-12-20",
    "facts": {
-    "what": "Clients pay for small builds: AI chatbots, n8n/Zapier automations, scrapers, dashboards. Your Claude Code skill is the edge.",
+    "what": "Clients pay for small builds: AI chatbots, n8n/Zapier automations, scrapers, dashboards. Claude Code does the build; you sell and deliver.",
     "join": "Make a profile with 2-3 demo projects and send proposals (they cost Connects).",
     "gpa_min": null,
     "application": "Written proposals. Interviews are often chat-only.",
@@ -1902,7 +1902,7 @@ export default {
     "ratio_now": 19.0,
     "ratio_after_prep": 19.0,
     "prep_needed": [],
-    "useful_outcome": "A credential that backs your 'very good with Claude Code' claim"
+    "useful_outcome": "A credential that shows you use AI tools for real work"
    },
    "social_load": 0,
    "pay_per_hour": null,

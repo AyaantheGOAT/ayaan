@@ -1,7 +1,8 @@
 // App state, saved in localStorage. Points only ever go up.
 import { defaultProfile, MOVES, BENCHMARKS } from './data/profile.js';
 import { skillsOf } from './model.js';
-import { startingResume, applyOps, SUGGESTIONS } from './resume.js';
+import { startingResume, applyOps, SUGGESTIONS, NEEDS_BACKING } from './resume.js';
+import { SPRINTS, sprintById, sprintPoints, stepPoints } from './data/sprints.js';
 import { paths } from './data/paths.js';
 import { tasksForResume } from './model.js';
 
@@ -13,7 +14,10 @@ export const LINES = [['rutgers', 'typical Rutgers student'], ['recruiter', 'typ
 export const ACHIEVEMENTS = [
   { id: 'first-check', name: 'First mark', desc: 'Checked off your first session', test: (s) => Object.keys(s.awarded || {}).length >= 1 },
   { id: 'plan', name: 'Bought in', desc: 'Adopted a target resume', test: (s) => !!s.adopted },
-  { id: 'truth', name: 'Clean record', desc: 'Took the made-up lines off your resume', test: (s) => !!s.moves['resume-truth'] },
+  { id: 'truth', name: 'Every line backed', desc: 'Made every line on your resume something you can defend', test: (s) => !!s.moves['resume-truth'] },
+  { id: 'first-real', name: 'Made it real', desc: 'Turned a possible line into a real one', test: (s) => Object.keys(s.materialized || {}).length >= 1 },
+  { id: 'zerg', name: 'Zerg rush', desc: '3 possible lines made real', test: (s) => Object.keys(s.materialized || {}).length >= 3 },
+  { id: 'claude-10', name: 'Swarm operator', desc: '10 Claude Code steps done', test: (s) => SPRINTS.flatMap((x) => x.steps).filter((x) => x.who === 'claude' && s.sprintSteps?.[x.id]).length >= 10 },
   { id: 'ten', name: 'Ten down', desc: '10 sessions done', test: (s) => Object.keys(s.awarded || {}).length >= 10 },
   { id: 'three-days', name: 'Three separate days', desc: 'Did something on 3 different days (any 3, no streak needed)', test: (s) => new Set(s.log.map((l) => l.at.slice(0, 10))).size >= 3 },
   { id: 'first-task', name: 'Finisher', desc: 'Finished a whole plan task', test: (s) => Object.keys(s.done).length >= 1 },
@@ -47,7 +51,17 @@ function fresh() {
     resumeDone: {},    // suggestion id -> date
     resumeSkipped: {},
     schoolOverrides: {}, // `${course}|${item}` -> verdict
+    sprintSteps: {},   // step id -> date done
+    sprintPaid: {},    // step id -> true (points paid once)
+    materialized: {},  // sprint id -> date the line went on the resume
+    verified: {},      // resume item/bullet id -> date it became backed
   };
+}
+
+// 2026-12-20: AI score was set far too high (70). He uses Claude Code like most students: rescale once.
+function migrate(s) {
+  if (!s.aiRescaled) { if (s.profile?.building >= 60) s.profile.building = 25; s.aiRescaled = true; }
+  return s;
 }
 
 let state = load();
@@ -56,7 +70,7 @@ const listeners = new Set();
 function load() {
   try {
     const raw = localStorage.getItem(KEY);
-    if (raw) return { ...fresh(), ...JSON.parse(raw) };
+    if (raw) return migrate({ ...fresh(), ...JSON.parse(raw) });
   } catch { /* corrupted or unavailable storage: start fresh */ }
   return fresh();
 }
@@ -128,7 +142,7 @@ export const store = {
   // For feature modules (applier) that keep their own slice of state: fn(state) edits in place.
   mutate(fn) { fn(state); save(); },
   setRemoteSaver(fn) { remoteSave = fn; },
-  replace(next) { state = { ...fresh(), ...next }; try { localStorage.setItem(KEY, JSON.stringify(state)); } catch {} listeners.forEach((fn) => fn(state)); },
+  replace(next) { state = migrate({ ...fresh(), ...next }); try { localStorage.setItem(KEY, JSON.stringify(state)); } catch {} listeners.forEach((fn) => fn(state)); },
 
   confirmSuggestion(id) {
     const sug = SUGGESTIONS.find((x) => x.id === id);
@@ -144,6 +158,39 @@ export const store = {
   skipSuggestion(id) { state.resumeSkipped[id] = today(); save(); },
   unskipAll() { state.resumeSkipped = {}; save(); },
   setResume(r) { state.resume = r; save(); },
+
+  toggleSprintStep(stepId) {
+    state.sprintSteps = state.sprintSteps || {}; state.sprintPaid = state.sprintPaid || {};
+    if (state.sprintSteps[stepId]) { delete state.sprintSteps[stepId]; save(); return 0; }
+    state.sprintSteps[stepId] = today();
+    if (state.sprintPaid[stepId]) { save(); return 0; }
+    state.sprintPaid[stepId] = true;
+    const step = SPRINTS.flatMap((x) => x.steps).find((x) => x.id === stepId);
+    return this.award(step ? stepPoints(step) : 5, `Step: ${step?.t.slice(0, 50) || stepId}`);
+  },
+
+  // All steps done: put the line on the resume (or mark existing lines as backed).
+  makeReal(id) {
+    const sp = sprintById(id);
+    state.materialized = state.materialized || {}; state.verified = state.verified || {};
+    if (!sp || state.materialized[id] || !sp.steps.every((x) => state.sprintSteps?.[x.id])) return 0;
+    const d = new Date(), month = d.toLocaleString('en-US', { month: 'short' }) + ' ' + d.getFullYear();
+    const ops = [];
+    if (sp.item) {
+      const item = structuredClone(sp.item); item.dates = item.dates.replace('(month year)', month);
+      const exists = state.resume.sections.some((s) => s.items.some((i) => i.id === item.id));
+      if (exists) ops.push({ op: 'setItem', id: item.id, patch: { dates: item.dates } });
+      else ops.push({ op: 'addItem', section: sp.section, at: sp.at, item });
+    }
+    if (sp.bulletAdd) ops.push({ op: 'addBullet', ...sp.bulletAdd });
+    state.resume = applyOps(state.resume, ops);
+    for (const v of sp.verifies || []) state.verified[v] = today();
+    state.materialized[id] = today();
+    let pts = this.award(sprintPoints(sp), `Made real: ${sp.title}`);
+    const all = [...new Set(Object.values(NEEDS_BACKING))];
+    if (!state.moves['resume-truth'] && all.every((x) => state.materialized[x])) pts += this.doMove('resume-truth');
+    return pts;
+  },
 
   doMove(id) {
     const m = MOVES.find((x) => x.id === id);

@@ -63,7 +63,7 @@ export const entries = [
 ];
 
 export const skills = [
-  { id: 'sk-ai', text: 'AI-assisted software development (Claude Code), prompt design, LLM APIs', tags: ['all'] },
+  { id: 'sk-ai', text: 'AI tools for research and analysis (Claude, Claude Code)', tags: ['all'] },
   { id: 'sk-lang', text: 'Languages: conversational Urdu and Hindi', tags: ['all'] },
   { id: 'sk-int', text: 'Interests: hiking, travel, film', tags: ['all'] },
   // unlocked by finishing these plan tasks in the ledger

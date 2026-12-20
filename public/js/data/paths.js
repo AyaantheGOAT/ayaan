@@ -99,7 +99,7 @@ export const paths = [
     ],
   },
   {
-    id: 'swe', name: 'Software / Product', blurb: 'Build things with AI. Your strongest score already lives here. Not covered by the Rutgers research yet, so the plan is a sketch.',
+    id: 'swe', name: 'Software / Product', blurb: 'Build products with AI tools. A stretch from finance; Not covered by the Rutgers research yet, so the plan is a sketch.',
     target: { building: 70, interview: 50, communication: 40, experience: 40, network: 20, academics: 32 },
     targetOpp: null,
     tasks: [

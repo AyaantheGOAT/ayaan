@@ -60,6 +60,7 @@ export function applyOps(resume, ops) {
     if (op.op === 'addBullet') { const { it } = findItem(r, op.item); if (it && !findBullet(r, op.bullet.id).b) it.bullets.push({ ...op.bullet }); }
     if (op.op === 'setSectionTitle') { const s = findSection(r, op.section); if (s) s.title = op.title; }
     if (op.op === 'setItem') { const { it } = findItem(r, op.id); if (it) Object.assign(it, op.patch); }
+    if (op.op === 'moveSection') { const i = r.sections.findIndex((x) => x.id === op.section), j = r.sections.findIndex((x) => x.id === op.before); if (i > j && j >= 0) { const [sec] = r.sections.splice(i, 1); r.sections.splice(j, 0, sec); } }
   }
   // drop empty project/experience sections' leftovers but keep the section
   return r;
@@ -75,6 +76,7 @@ export function applicable(resume, sug) {
     if (op.op === 'addBullet') return !findBullet(resume, op.bullet.id).b && !!findItem(resume, op.item).it;
     if (op.op === 'setSectionTitle') { const s = findSection(resume, op.section); return s && s.title !== op.title; }
     if (op.op === 'setItem') { const { it } = findItem(resume, op.id); return it && Object.entries(op.patch).some(([k, v]) => it[k] !== v); }
+    if (op.op === 'moveSection') { const i = resume.sections.findIndex((x) => x.id === op.section), j = resume.sections.findIndex((x) => x.id === op.before); return i > j && j >= 0; }
     return false;
   });
 }
@@ -89,54 +91,54 @@ export function preview(resume, sug) {
     if (op.op === 'addItem') { out.push({ kind: 'add', text: `${op.item.org}${op.item.role ? ` — ${op.item.role}` : ''}` }); op.item.bullets.forEach((b) => out.push({ kind: 'add', text: `• ${b.text}` })); }
     if (op.op === 'addBullet') out.push({ kind: 'add', text: `• ${op.bullet.text}` });
     if (op.op === 'setSectionTitle') out.push({ kind: 'add', text: `Section heading: ${op.title}` });
+    if (op.op === 'moveSection') out.push({ kind: 'add', text: 'Projects section moves to the top, under Education' });
     if (op.op === 'setItem') { const { it } = findItem(resume, op.id); if (it) Object.entries(op.patch).forEach(([k, v]) => { if (it[k]) out.push({ kind: 'del', text: it[k] }); out.push({ kind: 'add', text: v }); }); }
   }
   return out;
 }
 
-// ---------- suggestions ----------
-// needs: a profile move or plan task that must be done first (so the line is true). move: profile move it completes.
+// ---------- suggestions (quick hits: one click, all true) ----------
+// needs: a profile move, opportunity, or sprint that must be done first. move: profile move it completes.
 export const SUGGESTIONS = [
-  { id: 'cut-costco', title: 'Remove the Costco FP&A project', why: 'You said it is not real. "Walk me through your model" ends the interview, and a fake line can get an offer pulled.', tag: 'Truth', pts: 40, move: 'resume-truth', ops: [{ op: 'removeItem', id: 'costco' }] },
-  { id: 'cut-pepsi', title: 'Remove the PepsiCo / Celsius project', why: 'Same reason. Comps and precedents are the first thing a banker drills into.', tag: 'Truth', pts: 40, move: 'resume-truth', ops: [{ op: 'removeItem', id: 'pepsi' }] },
-  { id: 'cut-modeling', title: 'Remove the Modeling line and Capital IQ / Bloomberg / Excel', why: 'Claims you cannot back up yet. They come back as suggestions once you learn them.', tag: 'Truth', pts: 30, move: 'resume-truth', ops: [
-    { op: 'removeBullet', id: 'a2' },
-    { op: 'setBullet', id: 'a3', text: 'Computer: PowerPoint, Claude Code, AI-assisted software development' },
-  ] },
-  { id: 'exp-heading', title: 'Give DoorDash an Experience heading', why: 'The section has no title right now, which reads like a formatting mistake.', tag: 'Polish', pts: 15, ops: [{ op: 'setSectionTitle', section: 'exp', title: 'Experience' }] },
-  { id: 'add-tutor', title: 'Add your Personal Finance Tutor role', why: 'It is real, it is finance, and it shows you can explain things to people. It is on your LinkedIn but not your resume.', tag: 'Real', pts: 40, move: 'resume-real', ops: [{ op: 'addItem', section: 'exp', item: {
-    id: 'tutor', org: 'Muslim Center of Greater Princeton', role: 'Volunteer Personal Finance Tutor', where: 'Princeton, NJ', dates: 'Sep 2022 – Jun 2023', bullets: [
-      { id: 't1', text: 'Taught weekly lessons on budgeting, saving, investing, and credit management, tailored to each student\'s age and experience.' },
-      { id: 't2', text: 'Created budgeting templates, slides, and real-world financial simulations to build financial literacy.' },
-      { id: 't3', text: 'Gave one-on-one guidance on managing expenses and building sustainable money habits.' },
+  { id: 'add-ledger', title: 'Add Career Ledger as a project', why: 'You built a full app: scoring model, job feed of 600+ postings, auto-apply queue, resume engine. That is a real build. Put it first.', tag: 'Free line', pts: 40, move: 'resume-real', ops: [{ op: 'addItem', section: 'proj', at: 0, item: {
+    id: 'ledger', org: 'Career Ledger', role: 'Creator (built with Claude Code)', where: 'New Brunswick, NJ', dates: 'Dec 2026 – Present', bullets: [
+      { id: 'lg1', text: 'Built a career-planning web app that scores a student profile against recruiting benchmarks and ranks 150+ opportunities by return per hour of effort.' },
+      { id: 'lg2', text: 'Added a job feed of 600+ live internship postings with an application queue and resume tailoring.' },
     ] } }] },
-  { id: 'add-ruemployed', title: 'Add RU Employed (HackRU) as a real project', why: 'You built it. Even if you think it is easy, a working voice AI app built in a weekend is a real story. Check the details before you confirm.', tag: 'Real', pts: 40, move: 'resume-real', ops: [{ op: 'addItem', section: 'proj', at: 0, item: {
+  { id: 'add-ruemployed', title: 'Add RU Employed (HackRU)', why: 'A working voice AI interviewer built in a weekend. That is a project line, not a footnote.', tag: 'Free line', pts: 40, move: 'resume-real', ops: [{ op: 'addItem', section: 'proj', at: 1, item: {
     id: 'ruemp', org: 'RU Employed – HackRU', role: 'Builder', where: 'New Brunswick, NJ', dates: '2025', bullets: [
       { id: 'r1', text: 'Built a voice AI mock interviewer in a hackathon weekend using Node/Express, ElevenLabs speech, and Claude.' },
       { id: 'r2', text: 'Designed interview flows that ask follow-up questions and score answers in real time.' },
     ] } }] },
-  { id: 'doordash-tight', title: 'Tighten the DoorDash bullets', why: 'Same facts, stronger verbs. Add a real number if you know one (deliveries, rating).', tag: 'Polish', pts: 20, ops: [
-    { op: 'setBullet', id: 'dd1', text: 'Delivered orders on time while maintaining high customer ratings.' },
-    { op: 'setBullet', id: 'dd2', text: 'Managed multiple simultaneous orders and adjusted routes to changing demand.' },
-    { op: 'setBullet', id: 'dd3', text: 'Set my own schedule to work around a full course load.' },
+  { id: 'projects-first', title: 'Move Projects above DoorDash', why: 'Your builds are your edge. Recruiters spend about 7 seconds; the top half has to be finance and builds.', tag: 'Layout', pts: 20, ops: [{ op: 'moveSection', section: 'proj', before: 'exp' }] },
+  { id: 'dd-oneline', title: 'Shrink DoorDash to one line at the bottom', why: 'Three bullets of delivery work burn prime space. One line keeps it as proof you work, without taking the spotlight.', tag: 'Layout', pts: 25, ops: [
+    { op: 'removeItem', id: 'dd' },
+    { op: 'addBullet', item: 'addl', bullet: { id: 'a0', text: 'Work: DoorDash, part-time while studying full time (Nov 2025 – Present)' } },
   ] },
-  { id: 'deans-term', title: 'Say which term you made Dean\'s List', why: 'Specific beats vague, and Fall 2025 (3.88) is your best signal.', tag: 'Polish', pts: 15, ops: [{ op: 'setBullet', id: 'rbs1', text: "Dean's List (Fall 2025)" }] },
-  { id: 'add-hackathons', title: 'Add your hackathons', why: 'Hackathons count as experience for the AI and ops roles you are closest to. Edit the list to the real ones before you confirm.', tag: 'Real', pts: 20, ops: [{ op: 'addBullet', item: 'addl', bullet: { id: 'a5', text: 'Hackathons: HackRU (add the others)' } }] },
-  // unlocked by doing things
-  { id: 'excel-back', title: 'Put Excel back on your resume', why: 'You finished the Excel move, so it is true now.', tag: 'Earned', pts: 30, needs: { move: 'excel-basics' }, ops: [{ op: 'setBullet', id: 'a3', text: 'Computer: Excel (lookups, pivot tables, keyboard shortcuts), PowerPoint, Claude Code, AI-assisted software development' }] },
-  { id: 'model-proj', title: 'Add your real 3-statement model', why: 'You built one you can defend line by line. Fill in the company before you confirm.', tag: 'Earned', pts: 50, needs: { move: 'real-model' }, ops: [{ op: 'addItem', section: 'proj', item: {
-    id: 'realmodel', org: 'Three-Statement Model and DCF – (company)', role: 'Independent Valuation Project', where: 'Remote', dates: '(month year)', bullets: [
-      { id: 'm1', text: 'Built a linked three-statement model and DCF from the company\'s 10-K; wrote a 2-page memo with a buy/sell view.' },
+  { id: 'add-tutor', title: 'Add your Personal Finance Tutor role', why: 'Real, finance, and it shows you can explain money to people. It is on your LinkedIn but not here.', tag: 'Free line', pts: 40, move: 'resume-real', ops: [{ op: 'addItem', section: 'exp', item: {
+    id: 'tutor', org: 'Muslim Center of Greater Princeton', role: 'Volunteer Personal Finance Tutor', where: 'Princeton, NJ', dates: 'Sep 2022 – Jun 2023', bullets: [
+      { id: 't1', text: 'Taught weekly lessons on budgeting, saving, investing, and credit management, tailored to each student\'s age and experience.' },
+      { id: 't2', text: 'Created budgeting templates, slides, and real-world financial simulations to build financial literacy.' },
     ] } }] },
-  { id: 'ai-proj', title: 'Add your AI finance tool', why: 'You shipped it. Put real user numbers in before you confirm.', tag: 'Earned', pts: 60, needs: { move: 'ai-finance-project' }, ops: [{ op: 'addItem', section: 'proj', at: 0, item: {
-    id: 'aitool', org: '(Tool name)', role: 'Creator', where: 'Remote', dates: '(month year)', bullets: [
-      { id: 'ai1', text: 'Built an AI tool that (summarizes filings / pulls comps) for (who); used by (N) people weekly.' },
-    ] } }] },
-  { id: 'libor-line', title: 'Add LIBOR to your resume', why: 'You went to a LIBOR meeting. Add a Leadership line once you are a member.', tag: 'Earned', pts: 30, needs: { opp: 'libor-general' }, ops: [{ op: 'addItem', section: 'add', at: 0, item: {
+  { id: 'exp-heading', title: 'Title the section "Experience"', why: 'It has no heading right now, which looks like a formatting slip.', tag: 'Layout', pts: 15, ops: [{ op: 'setSectionTitle', section: 'exp', title: 'Experience' }] },
+  { id: 'deans-term', title: 'Show the 3.88 Dean\'s List term', why: 'Fall 2025 is your best number. Make them see it.', tag: 'Free line', pts: 15, ops: [{ op: 'setBullet', id: 'rbs1', text: "Dean's List (Fall 2025, 3.88 term GPA)" }] },
+  { id: 'add-hackathons', title: 'List your hackathons', why: 'Counts as experience for AI and ops roles. Edit in the real names after.', tag: 'Free line', pts: 20, ops: [{ op: 'addBullet', item: 'addl', bullet: { id: 'a5', text: 'Hackathons: HackRU (RU Employed); (add the others)' } }] },
+  { id: 'libor-line', title: 'Add LIBOR to your resume', why: 'You went to a LIBOR meeting. Add a line once you are a member.', tag: 'Earned', pts: 30, needs: { opp: 'libor-general' }, ops: [{ op: 'addItem', section: 'add', at: 0, item: {
     id: 'libor', org: 'Little Investment Bankers of Rutgers (LIBOR)', role: 'Member', where: 'New Brunswick, NJ', dates: '(start) – Present', bullets: [
       { id: 'l1', text: 'Attend weekly technical and recruiting workshops on valuation, M&A, and the banking recruiting process.' },
     ] } }] },
 ];
+
+// Lines on his current resume that a sprint has to back up before they are solid.
+export const NEEDS_BACKING = { costco: 'costco-real', pepsi: 'pepsi-real', a2: 'certs', a3: 'certs' };
+export function unbacked(resume, verified = {}) {
+  const out = [];
+  for (const s of resume.sections) for (const it of s.items) {
+    if (NEEDS_BACKING[it.id] && !verified[it.id]) out.push({ id: it.id, label: it.org, sprint: NEEDS_BACKING[it.id] });
+    for (const b of it.bullets) if (NEEDS_BACKING[b.id] && !verified[b.id]) out.push({ id: b.id, label: b.text.split(':')[0], sprint: NEEDS_BACKING[b.id] });
+  }
+  return out;
+}
 
 export function availableSuggestions(resume, state) {
   return SUGGESTIONS.filter((s) => {
@@ -148,14 +150,14 @@ export function availableSuggestions(resume, state) {
 }
 
 export function lockedSuggestions(state) {
-  return SUGGESTIONS.filter((s) => s.needs && !(s.needs.move ? state.moves?.[s.needs.move] : state.oppsDone?.[s.needs.opp]));
+  return SUGGESTIONS.filter((s) => s.needs && !(s.needs.move ? state.moves?.[s.needs.move] : state.oppsDone?.[s.needs.opp]) && !(state.resumeDone || {})[s.id]);
 }
 
 // Plain text and a Word-openable document
 export function toText(r) {
   const c = r.contact;
   const lines = [c.name, [c.line1, c.line2].filter(Boolean).join(', '), [c.email, c.phone].filter(Boolean).join(' · '), ''];
-  for (const s of r.sections) {
+  for (const s of r.sections.filter((x) => x.items.length)) {
     if (s.title) lines.push(s.title.toUpperCase());
     for (const it of s.items) {
       if (it.org) lines.push(`${it.org}${it.where ? ` — ${it.where}` : ''}`);
@@ -170,7 +172,7 @@ export function toText(r) {
 const e = (v) => String(v ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 export function toDocHtml(r) {
   const c = r.contact;
-  const sec = r.sections.map((s) => `${s.title ? `<h2>${e(s.title)}</h2>` : '<hr>'}${s.items.map((it) => `
+  const sec = r.sections.filter((x) => x.items.length).map((s) => `${s.title ? `<h2>${e(s.title)}</h2>` : '<hr>'}${s.items.map((it) => `
     ${it.org ? `<table width="100%"><tr><td><b>${e(it.org)}</b></td><td align="right"><b>${e(it.where)}</b></td></tr>
     <tr><td><i>${e(it.role)}</i></td><td align="right"><i>${e(it.dates)}</i></td></tr></table>` : ''}
     <ul>${it.bullets.map((b) => `<li>${e(b.text)}</li>`).join('')}</ul>`).join('')}`).join('');
