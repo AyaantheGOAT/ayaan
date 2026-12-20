@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sound test</title>
+<style>
+  body { font-family: Georgia, serif; background: #f4ecd8; color: #1f2a44; padding: 2rem; }
+  button { font: inherit; margin: .3rem; padding: .5rem 1rem; border: 1px solid #1f2a44;
+           background: #fbf6e9; color: #1f2a44; border-radius: 4px; cursor: pointer; }
+  button:hover { background: #efe3c4; }
+  #mute { border-color: #7a1f1f; color: #7a1f1f; }
+</style>
+</head>
+<body>
+<h1>Sound test</h1>
+<p><button id="mute"></button> <label>Volume <input id="vol" type="range" min="0" max="1" step="0.05" value="0.6"></label></p>
+<div id="buttons"></div>
+<p><button id="run">coin run (x12 @ 40ms)</button></p>
+<script type="module">
+  import { sound } from './js/sound.js';
+  const names = ['tap','hover','page','check','stamp','coin','levelup','open','close','error','unlock'];
+  const box = document.getElementById('buttons');
+  document.addEventListener('pointerdown', () => sound.unlock());
+  for (const n of names) {
+    const b = document.createElement('button');
+    b.textContent = n;
+    b.addEventListener('click', () => { sound.unlock(); sound.play(n); });
+    if (n === 'hover') b.addEventListener('mouseenter', () => sound.play('hover'));
+    box.appendChild(b);
+  }
+  const mute = document.getElementById('mute');
+  const label = () => { mute.textContent = sound.isMuted() ? 'Unmute' : 'Mute'; };
+  label();
+  mute.addEventListener('click', () => { sound.setMuted(!sound.isMuted()); label(); });
+  document.getElementById('vol').addEventListener('input', e => sound.setVolume(e.target.value));
+  document.getElementById('run').addEventListener('click', () => {
+    sound.unlock();
+    for (let i = 0; i < 12; i++) setTimeout(() => sound.play('coin', { i }), i * 40);
+  });
+</script>
+</body>
+</html>
