@@ -395,3 +395,16 @@ details summary { cursor: pointer; color: var(--ink-2); }
   .grid2 { grid-template-columns: 1fr; }
   .field { grid-template-columns: 1fr; }
 }
+
+/* ---------- school ---------- */
+.vchip { font-family: var(--mono); font-size: 11px; text-transform: uppercase; letter-spacing: .6px; padding: 4px 9px; border: 1.5px solid; background: var(--paper); cursor: pointer; white-space: nowrap; }
+.vchip.career { color: var(--great); } .vchip.college { color: #2c5d7a; } .vchip.gpa { color: #8a6418; } .vchip.ignore { color: #8b8574; text-decoration: line-through; }
+button.vchip:hover { background: #fff6dc; } button.vchip:active { transform: translateY(1px); }
+.legend { line-height: 2.1; margin: 8px 0; }
+.course { margin: 16px 0; }
+.course-head { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; }
+.vbar { display: flex; height: 10px; border: 1px solid var(--ink); margin: 10px 0; overflow: hidden; }
+.vbar span { display: block; height: 100%; animation: grow .7s cubic-bezier(.2,.9,.3,1) both; transform-origin: left; }
+.vbar .career { background: var(--great); } .vbar .college { background: #2c5d7a; } .vbar .gpa { background: var(--brass); } .vbar .ignore { background: #c9bfa6; }
+.sitem { display: grid; grid-template-columns: 1fr auto; gap: 12px; align-items: center; padding: 9px 0; border-bottom: 1px dashed var(--rule); }
+.sitem b { font-weight: 600; }

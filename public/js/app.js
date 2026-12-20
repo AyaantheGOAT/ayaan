@@ -8,6 +8,8 @@ import { opportunities } from './data/opportunities.js';
 import { DIMENSIONS, BENCHMARKS, MOVES } from './data/profile.js';
 import * as M from './model.js';
 import { buildDay, butlerLines, ymd, weekOf } from './briefing.js';
+import school from './data/school-data.js';
+import { VERDICTS } from './school.js';
 import { availableSuggestions, lockedSuggestions, preview, toText, toDocHtml } from './resume.js';
 import { init as initJobs, viewJobs, onAction as jobAction, onChange as jobChange } from './applier-ui.js';
 
@@ -226,6 +228,7 @@ function viewToday() {
         ${!st.adopted ? `<div class="card" style="margin-top:18px"><div class="kicker">No plan yet</div><h3>Pick a path and buy its resume</h3><p class="small">Your days fill in once you adopt a target resume. Nothing gets signed up for you.</p><button class="btn red" data-action="goto" data-tab="paths">See the paths</button></div>` : ''}
       </div>
       <div style="display:grid; gap:16px; align-content:start">
+        ${schoolTodayCard()}
         ${movesCard(3)}
         ${spotlight}
         ${holds}
@@ -287,6 +290,56 @@ function viewResume() {
         ${locked.length ? `<div class="kicker" style="margin-top:14px">Unlock by doing</div>${locked.map((x) => `<div class="card soft sug-next locked"><span class="chip">Locked</span> <b>${esc(x.title)}</b><div class="small muted">${esc(x.needs.move ? `Finish: ${MOVES.find((m) => m.id === x.needs.move)?.title.slice(0, 60) || ''}` : `Do: ${oppById(x.needs.opp)?.name || ''}`)}</div></div>`).join('')}` : ''}
       </div>
     </div>`;
+}
+
+// ---------- school ----------
+const TERM_START = new Date('2027-01-19T00:00:00'); // guess until Canvas opens
+const termWeek = (d = new Date()) => Math.floor((d - TERM_START) / (7 * 86400000)) + 1;
+const ACTION = { career: 'Learn: career', college: 'Learn: later classes', gpa: 'Just complete', ignore: 'Ignore' };
+function verdictOf(c, it) { const o = store.get().schoolOverrides?.[`${c.code}|${it.id}`]; return o || it.verdict; }
+function actionOf(v, it) { return v === 'gpa' && it.mode === 'cram' ? 'Cram for the test' : ACTION[v]; }
+
+function schoolTodayCard() {
+  const st = store.get(), day = ymd(new Date()), w = termWeek();
+  if (w < 1) {
+    const tasks = school.winterBreak?.tasks || [];
+    if (!tasks.length) return '';
+    return `<div class="card lift"><div class="kicker">School head start · before Spring (about Jan 19)</div>
+      <p class="small">${esc(school.winterBreak.why)}</p>
+      <ul class="agenda">${tasks.map((t) => {
+        const doneN = Object.keys(st.awarded || {}).filter((k) => k.startsWith(`school-${t.id}|`)).length;
+        const on = !!st.sessions[`school-${t.id}|${day}`];
+        return `<li class="${on ? 'done' : ''}"><span class="time">${t.minutes} min</span><span class="what">${esc(t.title)}<small>${esc(ACTION[t.verdict] || '')} · ${doneN}/${t.sessions} sessions</small></span>
+          <button class="check ${on ? 'on' : ''}" data-action="session" data-task="school-${esc(t.id)}" aria-label="Mark done">${checkSvg}</button></li>`;
+      }).join('')}</ul></div>`;
+  }
+  const now = school.courses.flatMap((c) => c.items.filter((it) => it.weeks && w >= it.weeks[0] && w <= it.weeks[1]).map((it) => ({ c, it, v: verdictOf(c, it) }))).filter((x) => x.v !== 'ignore');
+  if (!now.length) return '';
+  return `<div class="card lift"><div class="kicker">This week in class · week ${w}</div>
+    ${now.slice(0, 6).map(({ c, it, v }) => `<div class="move"><div><b>${esc(it.title)}</b><div class="mono small muted">${esc(c.name)}</div></div><span class="vchip ${v}">${esc(actionOf(v, it))}</span></div>`).join('')}</div>`;
+}
+
+function viewSchool() {
+  const w = termWeek();
+  const courses = [...school.courses].sort((a, b) => a.priority - b.priority);
+  const total = courses.reduce((s, c) => s + (c.hoursPerWeek || 0), 0);
+  return `
+    <div class="section-head"><h1>School</h1><span class="mono small muted">${esc(school.term)} · ${courses.length} courses · ~${total} h/week · ${w < 1 ? `starts in ${Math.ceil((TERM_START - new Date()) / 86400000)} days` : `week ${w}`}</span></div>
+    <div class="placeholder-note">${esc(school.status)}</div>
+    <div class="legend">${Object.entries(VERDICTS).map(([k, v]) => `<span class="vchip ${k}">${esc(ACTION[k])}</span> <span class="small muted">${esc(v.blurb)}</span>`).join('<br>')}</div>
+    <p class="small muted">Click a label to change it. Your choice sticks when the real syllabi come in.</p>
+    ${courses.map((c) => {
+      const items = c.items.map((it) => ({ it, v: verdictOf(c, it) }));
+      const share = (k) => items.filter((x) => x.v === k).length / Math.max(1, items.length);
+      return `<div class="card course">
+        <div class="course-head"><div><div class="kicker">Priority ${c.priority} · ${esc(c.code)}</div><h2>${esc(c.name)}</h2></div>
+          <div class="mono small muted" style="text-align:right">~${c.hoursPerWeek} h/week<br>${(c.grading || []).map(([n, p]) => `${esc(n)} ${p}%`).join(' · ')}</div></div>
+        <div class="vbar">${['career', 'college', 'gpa', 'ignore'].map((k) => `<span class="${k}" style="width:${(share(k) * 100).toFixed(1)}%"></span>`).join('')}</div>
+        <p class="small">${esc(c.summary)}</p>
+        <div>${items.map(({ it, v }) => `<div class="sitem"><div><b>${esc(it.title)}</b>${it.weeks ? ` <span class="mono small muted">wk ${it.weeks[0]}–${it.weeks[1]}</span>` : ''}<div class="small muted">${esc(it.why || '')}</div></div>
+          <button class="vchip ${v}" data-action="verdict" data-key="${esc(`${c.code}|${it.id}`)}" data-v="${v}" title="Click to change">${esc(actionOf(v, it))}</button></div>`).join('')}</div>
+      </div>`;
+    }).join('')}`;
 }
 
 function viewPaths() {
@@ -499,7 +552,7 @@ function viewProfile() {
 function render() {
   document.querySelectorAll('.tab').forEach((t) => t.setAttribute('aria-selected', String(t.dataset.tab === ui.tab)));
   const v = $('#view');
-  v.innerHTML = ({ today: viewToday, resume: viewResume, paths: viewPaths, opps: viewOpps, jobs: viewJobs, profile: viewProfile }[ui.tab] || viewToday)();
+  v.innerHTML = ({ today: viewToday, resume: viewResume, paths: viewPaths, opps: viewOpps, jobs: viewJobs, school: viewSchool, profile: viewProfile }[ui.tab] || viewToday)();
   v.style.animation = 'none'; void v.offsetWidth; v.style.animation = '';
   $('#mute').innerHTML = sound.isMuted() ? speakerOff : speakerOn;
   $('#dateline').textContent = new Date().toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
@@ -557,6 +610,11 @@ document.addEventListener('click', (e) => {
       sound.play('stamp');
       setTimeout(() => { award(pts, { target: { getBoundingClientRect: () => r0 } }); render(); $('#real-resume')?.classList.add('flash'); }, 420);
       break;
+    }
+    case 'verdict': {
+      const order = ['career', 'college', 'gpa', 'ignore'];
+      const next = order[(order.indexOf(a.dataset.v) + 1) % order.length];
+      store.setSchoolVerdict(a.dataset.key, next); sound.play('tap'); render(); break;
     }
     case 'sug-skip': store.skipSuggestion(a.dataset.id); sound.play('page'); render(); break;
     case 'sug-unskip': store.unskipAll(); sound.play('tap'); render(); break;

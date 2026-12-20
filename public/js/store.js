@@ -46,6 +46,7 @@ function fresh() {
     resume: startingResume(),
     resumeDone: {},    // suggestion id -> date
     resumeSkipped: {},
+    schoolOverrides: {}, // `${course}|${item}` -> verdict
   };
 }
 
@@ -139,6 +140,7 @@ export const store = {
     if (sug.move && !state.moves[sug.move] && SUGGESTIONS.filter((x) => x.move === sug.move).every((x) => state.resumeDone[x.id])) pts += this.doMove(sug.move);
     return pts;
   },
+  setSchoolVerdict(key, v) { state.schoolOverrides = { ...(state.schoolOverrides || {}), [key]: v }; save(); },
   skipSuggestion(id) { state.resumeSkipped[id] = today(); save(); },
   unskipAll() { state.resumeSkipped = {}; save(); },
   setResume(r) { state.resume = r; save(); },
