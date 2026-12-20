@@ -120,6 +120,8 @@ export const store = {
     return total;
   },
   takeEvents() { const e = events; events = []; return e; },
+  // For feature modules (applier) that keep their own slice of state: fn(state) edits in place.
+  mutate(fn) { fn(state); save(); },
   setRemoteSaver(fn) { remoteSave = fn; },
   replace(next) { state = { ...fresh(), ...next }; try { localStorage.setItem(KEY, JSON.stringify(state)); } catch {} listeners.forEach((fn) => fn(state)); },
 

@@ -328,3 +328,40 @@ details summary { cursor: pointer; color: var(--ink-2); }
 .stamp-ring { width: 170px; height: 170px; margin: 0 auto 14px; border: 6px double var(--red); border-radius: 50%; display: grid; place-items: center; color: var(--red); font-family: var(--display); font-weight: 800; font-size: 22px; padding: 18px; transform: rotate(-12deg); }
 .stamp-ring.slam { animation: slam .45s cubic-bezier(.3,1.6,.5,1) both; }
 .install { margin-right: 4px; }
+
+/* ---------- Jobs tab (auto-applier) ---------- */
+.pipe { display: grid; grid-template-columns: repeat(8, 1fr); border: 1px solid var(--ink); box-shadow: 3px 3px 0 var(--ink); margin: 4px 0 16px; background: var(--paper); }
+.pipe-cell { padding: 8px 6px; text-align: center; border-right: 1px dashed var(--rule); color: var(--ink-soft); }
+.pipe-cell:last-child { border-right: 0; }
+.pipe-cell b { display: block; font-family: var(--display); font-size: 24px; line-height: 1.1; }
+.pipe-cell span { font-family: var(--mono); font-size: 10px; text-transform: uppercase; letter-spacing: .6px; }
+.pipe-cell.has { color: var(--ink); background: rgba(217,173,82,.18); }
+.opp.job { grid-template-columns: 1fr 210px 150px auto; }
+.opp.job .name { font-size: 17px; }
+.opp.job .meta { align-items: center; }
+#job-q { font: inherit; font-size: 15px; padding: 6px 10px; border: 1px solid var(--ink); background: var(--paper); min-width: 220px; }
+#job-family { font: inherit; }
+.tracker { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 14px; align-items: start; }
+.t-card { padding: 12px; margin-bottom: 10px; }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+.field { display: grid; grid-template-columns: 150px 1fr; gap: 8px; align-items: center; margin: 6px 0; }
+.field input { font: inherit; font-size: 15px; padding: 5px 8px; border: 1px solid var(--rule); background: rgba(255,255,255,.5); }
+.note-red { color: var(--red); } .note-green { color: var(--great); }
+.step { display: flex; gap: 14px; padding: 14px 0; border-top: 1px dashed var(--rule); }
+.step-n { flex: none; width: 30px; height: 30px; border: 1.5px solid var(--ink); border-radius: 50%; display: grid; place-items: center; font-family: var(--display); font-weight: 800; }
+.resume.compact { padding: 16px 20px; margin-top: 8px; font-size: 14px; }
+.resume.compact .r-name { font-size: 22px; }
+#job-letter { width: 100%; font-family: var(--body, inherit); font-size: 15px; line-height: 1.5; padding: 12px; border: 1px solid var(--ink); background: #fffaf0; margin: 8px 0; resize: vertical; }
+.confirm-btn:not(:disabled) { animation: breathe 2.4s ease-in-out infinite; }
+@keyframes breathe { 50% { filter: brightness(1.12); } }
+.stamp-inline { display: inline-block; font-family: var(--display); font-weight: 800; text-transform: uppercase; letter-spacing: 2px; color: var(--red); border: 3px double var(--red); padding: 4px 14px; transform: rotate(-4deg); margin: 4px 0 12px; animation: slam .35s cubic-bezier(.2,.9,.3,1.4) both; }
+@keyframes slam { from { transform: scale(2.2) rotate(-12deg); opacity: 0; } to { transform: scale(1) rotate(-4deg); opacity: 1; } }
+.copy-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 6px; margin-top: 10px; }
+.copy-f { display: grid; text-align: left; gap: 2px; padding: 6px 9px; border: 1px dashed var(--rule); background: rgba(255,255,255,.35); cursor: copy; font: inherit; font-size: 14px; overflow: hidden; }
+.copy-f:hover { border-color: var(--ink); background: #fff1c9; }
+@media (max-width: 760px) {
+  .pipe { grid-template-columns: repeat(4, 1fr); }
+  .opp.job { grid-template-columns: 1fr; }
+  .grid2 { grid-template-columns: 1fr; }
+  .field { grid-template-columns: 1fr; }
+}
