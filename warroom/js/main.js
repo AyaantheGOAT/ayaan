@@ -41,6 +41,7 @@ const camera = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 0.05, 6
 const map = new TableMap(countries);
 map.update(0, 'calm');
 const room = buildRoom(scene, map.canvas);
+room.mapTexture.anisotropy = renderer.capabilities.getMaxAnisotropy();   // keeps the map sharp at a slant
 const staff = buildStaff(scene, room);
 const city = new CityCam(renderer);
 const cctv = cctvMaterial(city.rt.texture);
@@ -97,7 +98,10 @@ const targets = [room.tableScreen, room.monitors.cam.screen, room.monitors.state
 let hover = null;
 // the floating intel panel used in VR
 const holo = new HoloPanel(1.1, 0.72);
-holo.mesh.position.set(0, 1.72, -0.35); holo.mesh.lookAt(0, 1.75, 2.0);
+const HOLO_SEAT = { pos: new THREE.Vector3(0, 1.72, -0.35), look: new THREE.Vector3(0, 1.75, 2.0) };
+const HOLO_MAP = { pos: new THREE.Vector3(1.55, 2.75, 0.85), look: new THREE.Vector3(0, 3.2, 1.85) };   // just right of you: turn your head to read
+holo.mesh.position.copy(HOLO_SEAT.pos); holo.mesh.lookAt(HOLO_SEAT.look);
+holo.mesh.scale.setScalar(1);
 scene.add(holo.mesh);
 function pickRay(r) {
   const list = holo.mesh.visible ? [holo.mesh, ...targets] : targets;
@@ -266,7 +270,7 @@ function vrHover(h) {
     if (h.place) return h.place.name;
     if (h.country) return h.country.id === ARMA_ID ? 'Arma · you' : (nameOf(h.country.id) ?? 'Unidentified nation');
   } else map.setHover(null, null);
-  if (h?.type === 'chair') return { stick: 'Joystick · pinch and move to steer', fwd: 'Forward · pinch or look to roll', back: 'Reverse · pinch or look' }[h.chair];
+  if (h?.type === 'chair') return { stick: 'Joystick · pinch and move to steer', fwd: 'Forward · pinch or look to roll', back: 'Reverse · pinch or look', map: 'Map view · pinch or look', exitmap: 'Back to the chair' }[h.chair];
   if (h?.type === 'prop') return PROPS[h.key].name;
   if (h?.type === 'monitor') return { cam: 'Live camera', state: 'State TV', foreign: 'Foreign news' }[h.key];
   return null;
@@ -362,6 +366,9 @@ function frame() {
     tmpLook.copy(rig.look).add(new THREE.Vector3(parallax.x * amt, -parallax.y * amt * 0.6, 0));
     camera.lookAt(tmpLook);
   }
+  // in map view the intel panel moves to the far side so it doesn't cover the map
+  const holoAt = vr.active && vr.mapMode ? HOLO_MAP : HOLO_SEAT;
+  if (!holo.mesh.position.equals(holoAt.pos)) { holo.mesh.position.lerp(holoAt.pos, k * 2); if (holo.mesh.position.distanceTo(holoAt.pos) < 0.005) holo.mesh.position.copy(holoAt.pos); holo.mesh.lookAt(holoAt.look); }
   // light beam on the country whose file is open
   if (file) {
     beam.visible = true;
