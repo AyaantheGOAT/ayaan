@@ -1,10 +1,11 @@
 // Career Ledger UI. Vanilla ES modules, no build step.
-import { store, POINTS } from './store.js';
+import { store, POINTS, ACHIEVEMENTS } from './store.js';
+import { startSync, desktopInstall } from './sync.js';
 import { sound } from './sound.js';
 import { Skyline, PER_BUILDING } from './skyline.js';
 import { paths } from './data/paths.js';
 import { opportunities } from './data/opportunities.js';
-import { DIMENSIONS, academicsFromGpa } from './data/profile.js';
+import { DIMENSIONS, BENCHMARKS, MOVES } from './data/profile.js';
 import * as M from './model.js';
 import { buildDay, butlerLines, ymd, weekOf } from './briefing.js';
 
@@ -14,7 +15,9 @@ const pct = (x) => `${Math.round(x * 100)}%`;
 const safeUrl = (u) => (/^https:\/\//.test(u || '') ? u : null);
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
-const ui = { tab: location.hash.slice(1) || 'today', oppKind: 'all', oppLens: null, openOpp: null, typed: false };
+const ui = { tab: location.hash.slice(1) || 'today', oppKind: 'all', oppLens: null, openOpp: null, typed: false, saveMode: 'local' };
+const DISTRICTS = ['Empty lot', 'Corner shop', 'Main Street', 'Old Town', 'Midtown', 'Financial District', 'Skyline', 'Metropolis'];
+const district = (n) => DISTRICTS[Math.min(DISTRICTS.length - 1, Math.floor(Math.sqrt(n) * 1.3))];
 
 // ---------- helpers ----------
 function lens() { return ui.oppLens || store.get().adopted?.pathId || 'ib'; }
@@ -80,12 +83,62 @@ function countUp() {
 }
 
 function award(pts, ev) {
-  if (!pts) return;
   const r = ev?.target?.getBoundingClientRect?.();
-  floatPoints(pts, r ? r.left + r.width / 2 : innerWidth / 2, r ? r.top : innerHeight / 2);
+  const x = r ? r.left + r.width / 2 : innerWidth / 2, y = r ? r.top : innerHeight / 2;
+  if (pts) floatPoints(pts, x, y);
+  fanfare(x, y);
   countUp();
   skyline.set(store.get().points);
   updateCaption();
+}
+
+// Turns store events into visible, audible moments.
+function fanfare(x, y) {
+  const evs = store.takeEvents();
+  let k = 0;
+  for (const e of evs) {
+    if (e.type === 'gain') {
+      const lab = DIMENSIONS[e.dim]?.label || e.dim;
+      setTimeout(() => pill(`+${e.amount} ${lab}`, x, y - 34 - k * 0), 180 + k * 160); k++;
+    }
+    if (e.type === 'combo') pill(`Combo ×${e.n} · +${e.extra}`, x + 60, y + 10, 'combo');
+    if (e.type === 'line') setTimeout(() => { sound.play('unlock'); toast(`${DIMENSIONS[e.dim]?.label} just passed the ${e.label} line. +${POINTS.skillLine}`); }, 500);
+    if (e.type === 'achievement') setTimeout(() => stampMoment(e.a), 900);
+  }
+}
+
+function pill(text, x, y, cls = '') {
+  const el = document.createElement('div');
+  el.className = `gain-pill ${cls}`; el.textContent = text;
+  el.style.left = `${Math.max(70, Math.min(innerWidth - 70, x))}px`; el.style.top = `${y}px`;
+  $('#fx').appendChild(el); setTimeout(() => el.remove(), 1700);
+  if (!cls) sound.play('coin', { i: 12 });
+}
+
+function stampMoment(a) {
+  const el = document.createElement('div');
+  el.className = 'stamp-moment';
+  el.innerHTML = `<div class="stamp-card"><div class="stamp-ring slam"><span>${esc(a.name)}</span></div><p>${esc(a.desc)}</p><p class="mono small">+${POINTS.achievement} · stamped in your ledger</p></div>`;
+  document.body.appendChild(el);
+  sound.play('stamp'); setTimeout(() => sound.play('levelup'), 250);
+  const kill = () => el.remove();
+  el.addEventListener('click', kill); setTimeout(kill, 2600);
+}
+
+function fireworks() {
+  for (let b = 0; b < 5; b++) setTimeout(() => {
+    const x = innerWidth * (0.2 + Math.random() * 0.6), y = innerHeight * (0.2 + Math.random() * 0.3);
+    for (let i = 0; i < 18; i++) {
+      const d = document.createElement('div');
+      d.className = 'spark-dot big';
+      const a = (Math.PI * 2 * i) / 18, r = 60 + Math.random() * 70;
+      d.style.left = `${x}px`; d.style.top = `${y}px`;
+      d.style.background = ['#d9ad52', '#9b2c2c', '#3f6b45', '#1f2a3a'][i % 4];
+      d.style.setProperty('--dx', `${Math.cos(a) * r}px`); d.style.setProperty('--dy', `${Math.sin(a) * r + 30}px`);
+      $('#fx').appendChild(d); setTimeout(() => d.remove(), 900);
+    }
+    sound.play('coin', { i: 6 + b * 3 });
+  }, b * 220);
 }
 
 function toast(msg) {
@@ -119,7 +172,7 @@ skyline.onBuilding((n) => { sound.play('levelup'); toast(`A new building went up
 function updateCaption() {
   const p = store.get().points;
   const n = Math.floor(p / PER_BUILDING), next = PER_BUILDING - (p % PER_BUILDING);
-  $('#skyline-caption').innerHTML = `Skyline · <b>${n}</b> building${n === 1 ? '' : 's'} · next in <b>${next}</b> pts`;
+  $('#skyline-caption').innerHTML = `${district(n)} · <b>${n}</b> building${n === 1 ? '' : 's'} · next in <b>${next}</b> pts`;
 }
 
 // ---------- views ----------
@@ -171,12 +224,28 @@ function viewToday() {
         ${!st.adopted ? `<div class="card" style="margin-top:18px"><div class="kicker">No plan yet</div><h3>Pick a path and buy its resume</h3><p class="small">Your days fill in once you adopt a target resume. Nothing gets signed up for you.</p><button class="btn red" data-action="goto" data-tab="paths">See the paths</button></div>` : ''}
       </div>
       <div style="display:grid; gap:16px; align-content:start">
+        ${movesCard(3)}
         ${spotlight}
         ${holds}
         <div class="card soft"><div class="kicker">How points work</div>
           <p class="small">Sessions +${POINTS.session}, finishing a task +${POINTS.taskDone}, doing an opportunity +${POINTS.oppDone}, adopting a resume +${POINTS.adopt}. Points never go down. Skipping a day costs nothing.</p></div>
       </div>
     </div>`;
+}
+
+function movesCard(limit) {
+  const st = store.get();
+  const left = MOVES.filter((m) => !st.moves[m.id]);
+  if (!left.length) return '';
+  const list = limit ? left.slice(0, limit) : left;
+  return `<div class="card lift moves">
+    <div class="kicker">Biggest moves for your profile · ${MOVES.length - left.length}/${MOVES.length} made</div>
+    ${list.map((m) => `<div class="move"><div><b>${esc(m.title)}</b>
+      <div class="mono small muted">${m.weeks ? `~${m.weeks} wk` : 'today'} · ${Object.entries(m.gains).map(([d, g]) => `+${g} ${esc(DIMENSIONS[d]?.label || d)}`).join(', ') || 'rescore'} · +${m.pts} pts</div>
+      ${m.why ? `<div class="small muted">${esc(m.why)}</div>` : ''}</div>
+      <button class="btn small" data-action="move" data-id="${m.id}">Done</button></div>`).join('')}
+    ${limit && left.length > limit ? `<button class="btn small ghost" data-action="goto" data-tab="profile">All ${left.length} moves</button>` : ''}
+  </div>`;
 }
 
 function viewPaths() {
@@ -338,15 +407,19 @@ function viewProfile() {
     <div class="grid-2">
       <div>
         <div class="section-head"><h1>${esc(p.name)}</h1><span class="mono small muted">${esc(p.school)}</span></div>
-        <div class="placeholder-note">Most numbers here are placeholders until your transcript and the mock firm interview come in. Sliders are for correcting guesses, not for flattering yourself.</div>
+        <div class="placeholder-note">Scored from your transcript, LinkedIn and resume on 2026-12-19. Social and interview are your own estimate until the mock interview. Ticks on each bar: typical Rutgers student · average recruiting candidate (50) · offer holder.</div>
         ${Object.entries(DIMENSIONS).map(([k, d]) => {
           const v = Math.round(s[k] ?? 0);
           const src = k === 'academics' ? p.sources.gpa : p.sources[k];
           return `<div class="stat-row" style="grid-template-columns:150px 1fr 40px" title="${esc(d.hint)}">
             <span class="label">${esc(d.label)}${src && /placeholder|guess/.test(src) ? ' <span class="chip placeholder">guess</span>' : ''}</span>
-            ${k === 'academics' ? meter(v, 100, 'meh') : `<input class="slider" type="range" min="0" max="100" value="${v}" data-skill="${k}" />`}
+            <div class="bench">${meter(v, 100, v >= BENCHMARKS[k].offer ? 'great' : v >= BENCHMARKS[k].recruiter ? 'good' : v >= BENCHMARKS[k].rutgers ? 'meh' : 'bad')}
+              ${[['rutgers', 'Rutgers'], ['recruiter', 'Avg candidate'], ['offer', 'Offer']].map(([b, l]) => `<i class="tick" style="left:${BENCHMARKS[k][b]}%" title="${l}: ${BENCHMARKS[k][b]}"></i>`).join('')}</div>
             <span class="val">${v}</span></div>`;
         }).join('')}
+        <details style="margin-top:10px"><summary class="mono small">Correct a score</summary>
+          ${Object.keys(DIMENSIONS).filter((k) => k !== 'academics').map((k) => `<div class="stat-row" style="grid-template-columns:150px 1fr 40px"><span class="label small">${esc(DIMENSIONS[k].label)}</span><input class="slider" type="range" min="0" max="100" value="${Math.round(s[k] ?? 0)}" data-skill="${k}" /><span class="val">${Math.round(s[k] ?? 0)}</span></div>`).join('')}
+        </details>
         <div class="btn-row" style="margin-top:12px">
           <label class="mono small">GPA <input type="number" id="gpa" min="0" max="4" step="0.01" value="${esc(p.gpa)}" style="width:80px" /></label>
           <label class="mono small">Prep hours/week <input type="number" id="prep" min="1" max="40" value="${esc(p.weeklyPrepHours)}" style="width:70px" /></label>
@@ -363,6 +436,9 @@ function viewProfile() {
         </div>
       </div>
       <div style="display:grid; gap:16px; align-content:start">
+        <div class="card"><div class="kicker">Stamps · ${Object.keys(st.achievements).length}/${ACHIEVEMENTS.length}</div>
+          <div class="stamps">${ACHIEVEMENTS.map((a) => `<div class="stamp-sm ${st.achievements[a.id] ? 'on' : ''}" title="${esc(a.desc)}"><span>${esc(a.name)}</span></div>`).join('')}</div></div>
+        ${movesCard(0) || '<div class="card soft"><div class="kicker">Moves</div><p>All profile moves made. New ones come after the interview.</p></div>'}
         <div class="card"><div class="kicker">Plug in results</div><h3>Import assessment</h3>
           <p class="small">Paste the JSON from the mock interview or your transcript summary, for example <code class="mono small">{"skills":{"communication":31},"gpa":2.84,"source":"mock-interview"}</code></p>
           <textarea id="import-json" placeholder='{"skills": {...}, "gpa": 2.9, "source": "..."}'></textarea>
@@ -371,7 +447,8 @@ function viewProfile() {
         <div class="card soft"><div class="kicker">Ledger</div><h3>${st.points.toLocaleString()} points</h3>
           <ul class="log">${st.log.slice(0, 40).map((l) => `<li><span>${esc(l.what)}</span><b>+${l.pts}</b></li>`).join('') || '<li class="muted">Nothing yet. Check off a session on Today.</li>'}</ul></div>
         <div class="card soft"><div class="kicker">Not built yet, on purpose</div>
-          <p class="small">Auto-apply, email, LinkedIn and Indeed connections send things in your name, so they wait for your go-ahead. See INTEGRATIONS.md in the repo.</p>
+          <p class="small">Auto-apply, email, LinkedIn and Indeed connections act in your name, so they wait for your go-ahead.</p>
+          <p class="mono small muted">${ui.saveMode === 'account' ? 'Saved to your Claude account' : 'Saved in this browser'}</p>
           <button class="btn small ghost" data-action="reset">Reset everything</button></div>
       </div>
     </div>`;
@@ -422,7 +499,17 @@ document.addEventListener('click', (e) => {
       const day = ymd(new Date());
       const pts = store.toggleSession(a.dataset.task, day);
       if (pts) { sound.play('check'); award(pts, e); } else sound.play('tap');
+      const s2 = store.get();
+      const b = buildDay({ profile: s2.profile, tasks: store.tasks(), adoptedAt: s2.adopted?.adoptedAt, done: s2.done, sessions: s2.sessions, oppsDone: s2.oppsDone, pathId: lens(), opportunities });
+      if (b.sessionsToday.length && b.sessionsToday.every((x) => x.checked)) {
+        const bonus = store.clearDay(day);
+        if (bonus) setTimeout(() => { fireworks(); sound.play('levelup'); toast(`Day cleared. +${bonus}`); award(0); }, 450);
+      }
       render(); break;
+    }
+    case 'move': {
+      sound.play('check'); setTimeout(() => sound.play('unlock'), 200);
+      award(store.doMove(a.dataset.id), e); render(); break;
     }
     case 'task-done': {
       const t = store.tasks().find((x) => x.id === a.dataset.task);
@@ -509,11 +596,21 @@ document.addEventListener('input', (e) => {
 document.querySelectorAll('.tab').forEach((t) => t.addEventListener('click', () => go(t.dataset.tab)));
 $('#mute').addEventListener('click', () => { sound.setMuted(!sound.isMuted()); if (!sound.isMuted()) sound.play('tap'); render(); });
 
+startSync(() => { shownPoints = store.get().points; skyline.set(shownPoints, { animate: false }); updateCaption(); countUp(); render(); })
+  .then((mode) => { ui.saveMode = mode; if (ui.tab === 'profile') render(); });
+desktopInstall().then((inst) => {
+  if (!inst) return;
+  const b = document.createElement('button');
+  b.className = 'btn small ghost install'; b.textContent = inst.label;
+  b.addEventListener('click', () => { sound.play('tap'); inst.go(); });
+  $('.tally').prepend(b);
+});
+
 // first visit of the day: small reward for reading the briefing
 const briefPts = store.markBriefingSeen(ymd(new Date()));
 updateCaption();
 render();
-if (briefPts) setTimeout(() => { skyline.set(store.get().points); countUp(); }, 600);
+if (briefPts) setTimeout(() => { store.takeEvents(); skyline.set(store.get().points); countUp(); }, 600);
 $('#points').textContent = shownPoints.toLocaleString();
 
 // expose for the interview / research threads to call from the console

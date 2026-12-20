@@ -37,7 +37,7 @@ test('higher communication raises success and lowers effort for social events', 
 
 test('a published GPA floor is a wall until academics clear it', () => {
   const o = opp('jnj-fin-2027');
-  const strong = { communication: 90, finance: 90, technical: 90, experience: 90, network: 90 };
+  const strong = { communication: 90, interview: 90, finance: 90, technical: 90, experience: 90, network: 90 };
   const low = M.evaluate({ ...strong, academics: M.skillsOf({ skills: {}, gpa: 2.7 }).academics }, o, 'corpfin');
   const ok = M.evaluate({ ...strong, academics: M.skillsOf({ skills: {}, gpa: 3.2 }).academics }, o, 'corpfin');
   assert.ok(low.success < 0.1 && ok.success > 0.8, `${low.success} ${ok.success}`);

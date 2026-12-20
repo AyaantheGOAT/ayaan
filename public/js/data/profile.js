@@ -1,48 +1,65 @@
-// Starting profile. EVERYTHING here is a placeholder until real data plugs in:
-//  - communication comes from the mock firm interview (another thread is running it)
-//  - gpa, coursework and experience come from Ayaan's transcripts and resume
-// Each field carries a `source` so the UI can show what is real vs. guessed.
+// Starting profile, from the baseline assessment (career-map/ayaan-assessment.json, 2026-12-19):
+// transcript, LinkedIn and resume, no interview yet. Social and interview scores are Ayaan's own
+// estimate (below average / far below average) until the mock interview re-scores them.
 //
-// Skill scale is 0-100 for every dimension:
-//   0-20 none · 20-40 beginner · 40-60 working · 60-80 strong · 80-100 elite
-// To plug in results, call importAssessment() in store.js with an object shaped like
-//   { skills: { communication: 31 }, gpa: 2.9, experience: [...], source: 'mock-interview-2026-12-20' }
+// Scale for every dimension (benchmarks.json, checked 2026-12-20):
+//   50 = typical student actively recruiting for finance/IB internships
+//   ~15-38 = typical Rutgers undergrad who is not recruiting (varies by dimension)
+//   ~65-72 = typical IB summer analyst offer holder · ~88 = elite
+// To plug in new results call importAssessment() in store.js, e.g.
+//   { skills: { communication: 48, interview: 35 }, gpa: 3.2, source: 'mock-interview' }
 
 export const DIMENSIONS = {
-  communication: { label: 'Communication', hint: 'Interviews, small talk, pitching yourself, calling out your own BS before others do' },
-  finance:       { label: 'Finance knowledge', hint: 'Accounting, valuation, markets, technicals' },
-  technical:     { label: 'Technical', hint: 'Excel, coding, data, modeling tools' },
-  experience:    { label: 'Experience', hint: 'Jobs, internships, projects, leadership that goes on a resume' },
-  network:       { label: 'Network', hint: 'People who know you and would answer a message' },
-  academics:     { label: 'Academics', hint: 'Derived from GPA and coursework' },
+  communication: { label: 'Social', hint: 'Coffee chats, events, small talk, cold messages. 30 typical Rutgers student · 50 typical recruiter · 70 offer holder' },
+  interview:     { label: 'Interview', hint: 'Behavioral story, technicals, poise under pushback. 25 untrained student · 50 passes about half of HireVues · 72 offer holder' },
+  finance:       { label: 'Finance technicals', hint: 'Accounting, valuation, EV vs equity value, DCF in words' },
+  technical:     { label: 'Excel & modeling', hint: '15 typical student · 30 lookups + pivots + shortcuts · 45 simple 3-statement model · 68 offer holder' },
+  building:      { label: 'AI building', hint: 'Shipping real software with AI tools (Claude Code). Your edge.' },
+  experience:    { label: 'Experience', hint: 'Internships, jobs, club roles, real shipped projects. 25 typical Rutgers student · 45 recruiter · 70 offer holder' },
+  network:       { label: 'Network', hint: 'People who would vouch for you. 15 typical student · 40 recruiter · 65 offer holder' },
+  academics:     { label: 'Academics', hint: 'From GPA: 3.0 → 32 · 3.3 → 48 · 3.5 → 63 · 3.7 → 75, plus progress from GPA repair' },
+};
+
+// Where each kind of person sits, for the benchmark ticks on the Profile page.
+export const BENCHMARKS = {
+  communication: { rutgers: 30, recruiter: 50, offer: 70 },
+  interview: { rutgers: 25, recruiter: 50, offer: 72 },
+  finance: { rutgers: 15, recruiter: 45, offer: 70 },
+  technical: { rutgers: 15, recruiter: 45, offer: 68 },
+  building: { rutgers: 10, recruiter: 20, offer: 25 },
+  experience: { rutgers: 25, recruiter: 45, offer: 70 },
+  network: { rutgers: 15, recruiter: 40, offer: 65 },
+  academics: { rutgers: 38, recruiter: 50, offer: 70 },
 };
 
 export const defaultProfile = () => ({
   name: 'Ayaan Shah',
-  school: 'Rutgers University–New Brunswick',
-  major: 'Undeclared (placeholder)',
-  gradYear: 2028, // guess
-  gpa: 2.7,       // guess: "low GPA" — replace from transcript
+  school: 'Rutgers Business School–New Brunswick',
+  major: 'Finance',
+  gradYear: 2028,
+  gpa: 3.01,
   skills: {
-    communication: 22, // placeholder until the mock interview scores it
+    communication: 40, // below average (own estimate)
+    interview: 20,     // far below average (own estimate)
     finance: 15,
-    technical: 35,     // guess: has shipped side-project web apps
-    experience: 12,
-    network: 8,
+    technical: 10,     // no Excel yet
+    building: 70,      // very strong with Claude Code
+    experience: 15,
+    network: 25,
   },
   experience: [
-    // { title, org, kind: 'job'|'project'|'club'|'internship', start, end, bullets: [] }
-    { title: 'Side projects (web apps, games)', org: 'Self-directed', kind: 'project', start: '2025', end: 'present',
-      bullets: ['Built and shipped several small web games and tools (placeholder: list them)'] },
+    { title: 'Volunteer Personal Finance Tutor', org: 'Muslim Center of Greater Princeton', kind: 'job', start: '2022-09', end: '2023-06' },
+    { title: 'RU Employed (HackRU)', org: 'Hackathon project', kind: 'project', start: '2025', end: '2025' },
+    { title: 'Delivery driver', org: 'DoorDash', kind: 'job', start: '', end: '' },
   ],
   sources: {
-    communication: 'placeholder — mock interview pending',
-    gpa: 'guess — transcript pending',
-    experience: 'guess — resume pending',
+    communication: 'own estimate, interview pending',
+    interview: 'own estimate, interview pending',
+    gpa: 'transcript 2026-12-19',
+    experience: 'assessment 2026-12-19',
   },
-  // Weekly hours Ayaan can put into prep beyond classes (editable in Profile)
   weeklyPrepHours: 8,
-  // Fixed weekly schedule (classes, work). day: 0=Sun..6=Sat, times "HH:MM"
+  // Fixed weekly schedule. day: 0=Sun..6=Sat. Placeholder classes until he enters his real ones.
   schedule: [
     { day: 1, start: '10:20', end: '11:40', label: 'Class (placeholder)' },
     { day: 3, start: '10:20', end: '11:40', label: 'Class (placeholder)' },
@@ -51,7 +68,26 @@ export const defaultProfile = () => ({
   ],
 });
 
-// GPA → academics score. 4.0 → 100, 3.5 → 80, 3.0 → 60, 2.5 → 40, 2.0 → 20.
+// Benchmark mapping, interpolated (benchmarks.json gpa_to_score).
+const GPA_TABLE = [[0, 0], [2.0, 2], [2.5, 12], [2.8, 22], [3.0, 32], [3.2, 42], [3.3, 48], [3.4, 55], [3.5, 63], [3.6, 69], [3.7, 75], [3.8, 82], [3.9, 88], [4.0, 92]];
 export function academicsFromGpa(gpa) {
-  return Math.max(0, Math.min(100, Math.round((gpa - 1.5) * 40)));
+  const g = Math.max(0, Math.min(4, Number(gpa) || 0));
+  for (let i = 1; i < GPA_TABLE.length; i++) {
+    const [g1, s1] = GPA_TABLE[i - 1], [g2, s2] = GPA_TABLE[i];
+    if (g <= g2) return Math.round(s1 + ((g - g1) / (g2 - g1)) * (s2 - s1));
+  }
+  return 92;
 }
+
+// Moves that improve the profile most (from the assessment). Doing one pays points and raises scores.
+export const MOVES = [
+  { id: 'resume-truth', title: 'Pull the made-up projects and the Excel / Capital IQ / Bloomberg / DCF lines off your resume', why: 'Any interviewer asks you to walk through your model. A fake line ends the interview.', weeks: 0, gains: { experience: 2 }, pts: 50 },
+  { id: 'resume-real', title: 'Add what is real: RU Employed (HackRU), your other hackathons, the personal finance tutor role, DoorDash', weeks: 0, gains: { experience: 4 }, pts: 40 },
+  { id: 'story-bank', title: 'Write and say out loud 6 stories: about you, why finance, a failure (Spring 2026), teamwork, leadership, a project', weeks: 2, gains: { interview: 12, communication: 4 }, pts: 80 },
+  { id: 'excel-basics', title: 'Learn Excel for finance: formulas, lookups, pivot tables, shortcuts', weeks: 3, gains: { technical: 20 }, pts: 80 },
+  { id: 'ai-finance-project', title: 'Ship one AI tool for finance work (filings summarizer, comps puller) with real users', why: 'Your real edge. Turns "good with Claude Code" into a story interviewers remember.', weeks: 3, gains: { building: 6, experience: 10, interview: 4 }, pts: 120 },
+  { id: 'real-model', title: 'Build one 3-statement model with a short write-up you can defend line by line', weeks: 4, gains: { finance: 12, technical: 10, experience: 4 }, pts: 120 },
+  { id: 'low-stakes-reps', title: 'Two low-stakes social reps a week for 6 weeks: club meetings, one question per speaker event', weeks: 6, gains: { communication: 10, network: 6 }, pts: 120 },
+  { id: 'mock-interview', title: 'Do the real mock interview and re-score', weeks: 0, gains: {}, pts: 60 },
+  { id: 'fall26-grades', title: 'Finish strong and keep Spring 2027 free of withdrawals (a 3.5+ term)', why: 'Puts your cumulative near 3.2 and clears most non-banking cutoffs.', weeks: 16, gains: { academics: 10 }, pts: 200 },
+];

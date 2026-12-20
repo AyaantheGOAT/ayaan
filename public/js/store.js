@@ -1,10 +1,31 @@
 // App state, saved in localStorage. Points only ever go up.
-import { defaultProfile } from './data/profile.js';
+import { defaultProfile, MOVES, BENCHMARKS } from './data/profile.js';
+import { skillsOf } from './model.js';
 import { paths } from './data/paths.js';
 import { tasksForResume } from './model.js';
 
-const KEY = 'cp.state.v1';
-export const POINTS = { session: 10, taskDone: 60, adopt: 120, oppDone: 40, import: 25, briefing: 5 };
+const KEY = 'cp.state.v2';
+export const POINTS = { session: 10, taskDone: 60, adopt: 120, oppDone: 40, import: 25, briefing: 5, dayClear: 25, skillLine: 30, achievement: 20 };
+export const LINES = [['rutgers', 'typical Rutgers student'], ['recruiter', 'typical recruiting candidate'], ['offer', 'offer-holder level']];
+
+// Achievements: earned once, never lost. test(state) decides.
+export const ACHIEVEMENTS = [
+  { id: 'first-check', name: 'First mark', desc: 'Checked off your first session', test: (s) => Object.keys(s.awarded || {}).length >= 1 },
+  { id: 'plan', name: 'Bought in', desc: 'Adopted a target resume', test: (s) => !!s.adopted },
+  { id: 'truth', name: 'Clean record', desc: 'Took the made-up lines off your resume', test: (s) => !!s.moves['resume-truth'] },
+  { id: 'ten', name: 'Ten down', desc: '10 sessions done', test: (s) => Object.keys(s.awarded || {}).length >= 10 },
+  { id: 'three-days', name: 'Three separate days', desc: 'Did something on 3 different days (any 3, no streak needed)', test: (s) => new Set(s.log.map((l) => l.at.slice(0, 10))).size >= 3 },
+  { id: 'first-task', name: 'Finisher', desc: 'Finished a whole plan task', test: (s) => Object.keys(s.done).length >= 1 },
+  { id: 'five-tasks', name: 'Five finished', desc: 'Finished 5 plan tasks', test: (s) => Object.keys(s.done).length >= 5 },
+  { id: 'libor', name: 'In the room', desc: 'Went to a LIBOR meeting', test: (s) => !!s.oppsDone['libor-general'] },
+  { id: 'day-clear', name: 'Clean sweep', desc: 'Cleared every session in a day', test: (s) => (s.daysCleared || []).length >= 1 },
+  { id: 'social-50', name: 'Holds a room', desc: 'Social reached the typical recruiting candidate', test: (s) => skillsOf(s.profile).communication >= 50 },
+  { id: 'interview-50', name: 'Interview ready-ish', desc: 'Interview reached the typical recruiting candidate', test: (s) => skillsOf(s.profile).interview >= 50 },
+  { id: 'excel-30', name: 'Keyboard only', desc: 'Excel reached lookups, pivots and shortcuts', test: (s) => skillsOf(s.profile).technical >= 30 },
+  { id: 'moves-3', name: 'Three moves', desc: 'Made 3 of the profile moves', test: (s) => Object.keys(s.moves).length >= 3 },
+  { id: 'pts-500', name: 'Five hundred', desc: '500 points in the ledger', test: (s) => s.points >= 500 },
+  { id: 'pts-2000', name: 'Two thousand', desc: '2,000 points in the ledger', test: (s) => s.points >= 2000 },
+];
 
 function fresh() {
   return {
@@ -16,6 +37,11 @@ function fresh() {
     points: 0,
     log: [],          // { at, pts, what }
     seenBriefing: null,
+    moves: {},        // move id -> ISO date
+    achievements: {}, // id -> ISO date
+    daysCleared: [],  // YYYY-MM-DD
+    combo: { day: null, n: 0 },
+    savedAt: 0,
   };
 }
 
@@ -30,21 +56,85 @@ function load() {
   return fresh();
 }
 
+let remoteSave = null; // set by sync.js
 function save() {
+  state.savedAt = Date.now();
   try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { /* private mode */ }
+  remoteSave?.(state);
   listeners.forEach((fn) => fn(state));
+}
+
+// Events the UI turns into fanfare: { type: 'combo'|'line'|'achievement'|'gain', ... }
+let events = [];
+const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+
+function applyGains(gains) {
+  const before = skillsOf(state.profile);
+  const skills = { ...state.profile.skills };
+  for (const [d, g] of Object.entries(gains || {})) {
+    if (d === 'academics') skills.academicsBonus = (skills.academicsBonus || 0) + g;
+    else skills[d] = Math.min(100, (skills[d] ?? 0) + g);
+  }
+  state.profile = { ...state.profile, skills };
+  const after = skillsOf(state.profile);
+  let bonus = 0;
+  for (const [d, g] of Object.entries(gains || {})) {
+    if (!g) continue;
+    events.push({ type: 'gain', dim: d, amount: g });
+    const b = BENCHMARKS[d];
+    if (!b) continue;
+    for (const [key, label] of LINES) {
+      if (before[d] < b[key] && after[d] >= b[key]) { events.push({ type: 'line', dim: d, label }); bonus += POINTS.skillLine; }
+    }
+  }
+  return bonus;
 }
 
 export const store = {
   get: () => state,
   subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },
 
-  award(pts, what) {
-    state.points += pts;
-    state.log.unshift({ at: new Date().toISOString(), pts, what });
+  // Every action on the same day builds a combo: 2nd +2, 3rd +4 ... up to +10. Never a penalty.
+  award(pts, what, { combo = true } = {}) {
+    let extra = 0;
+    if (combo) {
+      const d = today();
+      if (state.combo.day !== d) state.combo = { day: d, n: 0 };
+      state.combo.n += 1;
+      extra = Math.min(10, (state.combo.n - 1) * 2);
+      if (extra) events.push({ type: 'combo', n: state.combo.n, extra });
+    }
+    const total = pts + extra;
+    state.points += total;
+    state.log.unshift({ at: new Date().toISOString(), pts: total, what });
     state.log = state.log.slice(0, 200);
+    for (const a of ACHIEVEMENTS) {
+      if (!state.achievements[a.id] && a.test(state)) {
+        state.achievements[a.id] = today();
+        state.points += POINTS.achievement;
+        state.log.unshift({ at: new Date().toISOString(), pts: POINTS.achievement, what: `Stamp: ${a.name}` });
+        events.push({ type: 'achievement', a });
+      }
+    }
     save();
-    return pts;
+    return total;
+  },
+  takeEvents() { const e = events; events = []; return e; },
+  setRemoteSaver(fn) { remoteSave = fn; },
+  replace(next) { state = { ...fresh(), ...next }; try { localStorage.setItem(KEY, JSON.stringify(state)); } catch {} listeners.forEach((fn) => fn(state)); },
+
+  doMove(id) {
+    const m = MOVES.find((x) => x.id === id);
+    if (!m || state.moves[id]) return 0;
+    state.moves[id] = today();
+    const bonus = applyGains(m.gains);
+    return this.award(m.pts + bonus, `Move: ${m.title.slice(0, 50)}`);
+  },
+
+  clearDay(day) {
+    if (state.daysCleared.includes(day)) return 0;
+    state.daysCleared.push(day);
+    return this.award(POINTS.dayClear, 'Cleared the whole day', { combo: false });
   },
 
   updateProfile(patch) {
@@ -69,19 +159,19 @@ export const store = {
       sources,
     };
     save();
-    return this.award(POINTS.import, `Imported ${source}`);
+    return this.award(POINTS.import, `Imported ${source}`, { combo: false });
   },
 
   adopt(pathId, bullets) {
     const path = paths.find((p) => p.id === pathId);
     state.adopted = {
       pathId,
-      adoptedAt: new Date().toISOString().slice(0, 10),
+      adoptedAt: today(),
       bullets: structuredClone(bullets || path.resume),
       customTasks: [],
     };
     save();
-    return this.award(POINTS.adopt, `Adopted the ${path.name} resume`);
+    return this.award(POINTS.adopt, `Bought the ${path.name} resume`);
   },
 
   unadopt() { state.adopted = null; save(); },
@@ -128,31 +218,22 @@ export const store = {
 
   completeTask(task) {
     if (state.done[task.id]) return 0;
-    state.done[task.id] = new Date().toISOString().slice(0, 10);
-    const skills = { ...state.profile.skills };
-    for (const [d, g] of Object.entries(task.gains || {})) {
-      if (d === 'academics') { skills.academicsBonus = (skills.academicsBonus || 0) + g; continue; }
-      skills[d] = Math.min(100, (skills[d] ?? 0) + g);
-    }
-    state.profile = { ...state.profile, skills };
-    save();
-    return this.award(POINTS.taskDone, `Finished: ${task.title}`);
+    state.done[task.id] = today();
+    const bonus = applyGains(task.gains);
+    return this.award(POINTS.taskDone + bonus, `Finished: ${task.title}`);
   },
 
   completeOpp(opp) {
     if (state.oppsDone[opp.id]) return 0;
-    state.oppsDone[opp.id] = new Date().toISOString().slice(0, 10);
-    const skills = { ...state.profile.skills };
-    for (const [d, g] of Object.entries(opp.gains || {})) if (d !== 'academics') skills[d] = Math.min(100, (skills[d] ?? 0) + g);
-    state.profile = { ...state.profile, skills };
-    save();
-    return this.award(POINTS.oppDone, `Did: ${opp.name}`);
+    state.oppsDone[opp.id] = today();
+    const bonus = applyGains(opp.gains);
+    return this.award(POINTS.oppDone + bonus, `Did: ${opp.name}`);
   },
 
   markBriefingSeen(day) {
     if (state.seenBriefing === day) return 0;
     state.seenBriefing = day;
-    return this.award(POINTS.briefing, 'Read the morning briefing');
+    return this.award(POINTS.briefing, 'Opened the morning briefing', { combo: false });
   },
 
   reset() { state = fresh(); save(); },

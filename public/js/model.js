@@ -13,7 +13,7 @@
 
 import { academicsFromGpa } from './data/profile.js';
 
-export const DIMS = ['communication', 'finance', 'technical', 'experience', 'network', 'academics'];
+export const DIMS = ['communication', 'interview', 'finance', 'technical', 'building', 'experience', 'network', 'academics'];
 
 export const TUNING = {
   sigmoidScale: 11,      // skill points of gap that move success by ~one "step"
@@ -24,7 +24,7 @@ export const TUNING = {
   effortScale: 80,       // effort (h) scale for diminishing the ratio; big efforts hurt, but sub-linearly
   effortPower: 0.8,
   // skill points gained per focused prep hour, before diminishing returns
-  rates: { communication: 0.45, finance: 0.7, technical: 0.6, experience: 0.35, network: 0.5, academics: 0.12 },
+  rates: { communication: 0.45, interview: 0.5, finance: 0.7, technical: 0.6, building: 0.4, experience: 0.35, network: 0.5, academics: 0.12 },
   bands: [
     { min: 35, key: 'great', label: 'Great ratio' },
     { min: 20, key: 'good', label: 'Good ratio' },

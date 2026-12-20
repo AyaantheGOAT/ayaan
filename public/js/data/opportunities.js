@@ -8,7 +8,7 @@
 //
 // The conversion (difficulty → skill requirements, effort → hours) is my own mapping,
 // not part of the research. It lives here so it is easy to tune.
-import research from './rutgers-opportunities.json' with { type: 'json' };
+import research from './rutgers-opportunities.js';
 
 const SOCIAL = new Set(['club', 'event', 'program', 'internship', 'early_insight', 'posting']);
 const KIND = { skill_builder: 'skill', early_insight: 'event', program: 'program', internship: 'internship', club: 'club', event: 'event' };
@@ -35,6 +35,7 @@ function gainsFor(kind, track, effort) {
   const g = {};
   const k = Math.max(2, effort);
   if (SOCIAL.has(kind)) { g.communication = Math.round(k * 0.8); g.network = Math.round(k); }
+  if (kind === 'program' || kind === 'internship' || kind === 'early_insight') g.interview = Math.round(k * 0.8);
   if (['ib', 'finance_general', 'corporate_finance', 'wealth'].includes(track)) g.finance = Math.round(k * 0.9);
   if (kind === 'internship' || kind === 'program' || kind === 'club') g.experience = Math.round(k * 1.2);
   if (track === 'comm_skills') { g.communication = 10; g.network = 2; }
@@ -50,8 +51,12 @@ function fromResearch(o) {
   const req = {};
   const social = SOCIAL.has(o.kind);
   const fin = ['ib', 'finance_general', 'corporate_finance', 'wealth'].includes(o.track);
-  if (social && L) req.communication = L;
+  // selective = there is an application and usually an interview (clubs that are not open-door count)
+  const selective = kind === 'program' || kind === 'internship' || o.kind === 'early_insight' || (kind === 'club' && !o.safe_to_suggest_without_asking && D >= 5);
+  if (social && L) req.communication = selective ? Math.round(L * 0.75) : L;
+  if (selective && L) req.interview = Math.round(kind === 'club' ? L * 0.6 : L); // applications with interviews; club ones are lighter
   if (fin && L && kind !== 'skill') req.finance = Math.round(L * 0.8);
+  if (fin && selective && D >= 7) req.technical = Math.round(L * 0.6);
   if ((kind === 'program' || kind === 'internship') && L) req.experience = Math.round(L * 0.6);
   if ((kind === 'event' || kind === 'program') && D >= 7) req.network = Math.round(L * 0.5);
   const gpaMin = parseGpa(o.facts?.gpa_min) ?? parseGpa(o.hard_gate);
@@ -84,7 +89,7 @@ function fromPosting(p) {
   const gpaMin = p.gpa_min ?? null;
   return {
     id: p.id, name: `${p.company}: ${p.title}`, kind: 'posting', org: p.company, url: p.url, track,
-    req: { communication: Math.round(L), finance: Math.round(L * 0.9), experience: Math.round(L * 0.75), technical: Math.round(L * 0.6) },
+    req: { interview: Math.round(L), communication: Math.round(L * 0.8), finance: Math.round(L * 0.9), experience: Math.round(L * 0.75), technical: Math.round(L * 0.7) },
     gpaMin, hardGpa: gpaMin, hardGate: gpaMin ? `GPA ≥ ${gpaMin}` : null,
     hours: 30, weekly: 0, value: est.return_score ?? 6, fit: fitFor(track, est.return_score ?? 6), stress: 7,
     gains: { experience: 20, finance: 6 },
