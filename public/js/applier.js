@@ -157,6 +157,7 @@ export function advance(id, stage, { src = 'you', note = '' } = {}) {
     x.stage = stage;
     x.history = [...(x.history || []), { stage, at: new Date().toISOString(), src, note }];
   });
+  if (stage === 'confirmed') store.mutate((s) => { s.apps[id].route = route(a.job).key; });
   return store.award(st.pts, `${st.label}: ${a.job.company}`);
 }
 
@@ -165,7 +166,7 @@ export function remove(id) { store.mutate((s) => { if (s.apps) delete s.apps[id]
 // How this one gets sent. Claude-submits routes stay OFF until Ayaan switches them on.
 export function route(job) {
   const autoOn = !!store.get().me?.autoSubmit;
-  if (job.noLogin && autoOn) return { key: 'claude', label: 'Claude submits it for you', how: 'No account needed on this site. After you confirm, Claude fills the form and presses submit, then shows you the confirmation.' };
+  if (job.noLogin && autoOn) return { key: 'claude', label: 'Claude submits it for you', how: 'No account needed on this site. After you confirm, Claude fills it in your Chrome, checks with you in the project, presses submit and shows you the confirmation. If the site asks for a file upload or shows a bot check, Claude hands that one step to you.' };
   if (job.noLogin) return { key: 'assist', label: 'One-click site (auto-submit is off)', how: 'This site needs no account, so Claude can submit it for you once you switch auto-submit on. For now: open it, paste from the packet, submit.' };
   return { key: 'assist', label: `You sign in, Claude fills it`, how: `${job.ats === 'company site' ? 'The company site' : job.ats[0].toUpperCase() + job.ats.slice(1)} needs your own account, so you press the final submit. Open it, paste from the packet, submit, then tap "I submitted it".` };
 }
